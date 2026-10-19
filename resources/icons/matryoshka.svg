@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B892FF"/>
+      <stop offset="0.55" stop-color="#8A5CF0"/>
+      <stop offset="1" stop-color="#5516BE"/>
+    </linearGradient>
+    <linearGradient id="small" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5FF0DC"/>
+      <stop offset="1" stop-color="#03A08F"/>
+    </linearGradient>
+    <linearGradient id="apron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9E0FF"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx="0.32" cy="0.22" r="0.6">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- smaller doll peeking out behind (the nesting idea) -->
+  <g transform="translate(150 92)">
+    <path d="M44 0 C62 0 74 13 74 30 C74 39 71 46 66 52 C84 60 94 78 94 96 C94 113 84 124 70 124 L18 124 C4 124 -6 113 -6 96 C-6 78 4 60 22 52 C17 46 14 39 14 30 C14 13 26 0 44 0 Z" fill="url(#small)"/>
+    <ellipse cx="44" cy="33" rx="18" ry="17" fill="#FCE6D6"/>
+    <circle cx="38" cy="32" r="2.4" fill="#2A1A3A"/>
+    <circle cx="50" cy="32" r="2.4" fill="#2A1A3A"/>
+    <ellipse cx="44" cy="40" rx="3" ry="1.8" fill="#E2465A"/>
+  </g>
+
+  <!-- main doll silhouette -->
+  <path d="M112 14 C146 14 170 40 170 72 C170 89 163 103 154 113 C190 128 210 162 210 196 C210 226 190 244 164 244 L60 244 C34 244 14 226 14 196 C14 162 34 128 70 113 C61 103 54 89 54 72 C54 40 78 14 112 14 Z"
+        fill="url(#body)" stroke="#3C0091" stroke-width="4"/>
+
+  <!-- headscarf rim + face -->
+  <ellipse cx="112" cy="76" rx="42" ry="40" fill="#D0BCFF"/>
+  <ellipse cx="112" cy="78" rx="34" ry="32" fill="#FCE6D6"/>
+  <path d="M80 70 C88 50 136 50 144 70 C132 60 92 60 80 70 Z" fill="#6B3A1E"/>
+  <circle cx="100" cy="80" r="4.5" fill="#2A1A3A"/>
+  <circle cx="124" cy="80" r="4.5" fill="#2A1A3A"/>
+  <circle cx="101.5" cy="78.5" r="1.4" fill="#FFFFFF"/>
+  <circle cx="125.5" cy="78.5" r="1.4" fill="#FFFFFF"/>
+  <circle cx="92" cy="94" r="7" fill="#FF8FA3" opacity="0.75"/>
+  <circle cx="132" cy="94" r="7" fill="#FF8FA3" opacity="0.75"/>
+  <path d="M106 99 C109 103 115 103 118 99 C115 101 109 101 106 99 Z" fill="#E2465A" stroke="#E2465A" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- apron with flower -->
+  <ellipse cx="112" cy="186" rx="62" ry="50" fill="url(#apron)"/>
+  <g transform="translate(112 182)">
+    <path d="M-30 18 C-20 4 -10 2 0 8 C-8 18 -18 22 -30 18 Z" fill="#03C6B2"/>
+    <path d="M30 18 C20 4 10 2 0 8 C8 18 18 22 30 18 Z" fill="#03C6B2"/>
+    <circle cx="0" cy="-18" r="12" fill="#FFB869"/>
+    <circle cx="17" cy="-6" r="12" fill="#FFB869"/>
+    <circle cx="11" cy="14" r="12" fill="#FFB869"/>
+    <circle cx="-11" cy="14" r="12" fill="#FFB869"/>
+    <circle cx="-17" cy="-6" r="12" fill="#FFB869"/>
+    <circle cx="0" cy="0" r="10" fill="#E2465A"/>
+    <circle cx="0" cy="0" r="4" fill="#FFE2B8"/>
+  </g>
+
+  <!-- gloss -->
+  <path d="M112 14 C146 14 170 40 170 72 C170 89 163 103 154 113 C190 128 210 162 210 196 C210 226 190 244 164 244 L60 244 C34 244 14 226 14 196 C14 162 34 128 70 113 C61 103 54 89 54 72 C54 40 78 14 112 14 Z"
+        fill="url(#gloss)"/>
+</svg>

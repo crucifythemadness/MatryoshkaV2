@@ -1,0 +1,7 @@
+build*/
+deploy-win64/
+deploy-linux/
+dist/
+.git/
+.vscode/
+.qmlls.ini

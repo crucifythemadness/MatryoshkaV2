@@ -1,0 +1,266 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Window
+
+// Composition root: creates the C++ models/controllers and wires them to the
+// views. Also owns the window logic:
+//  * "Full screen" = frameless window covering the screen's *available* area,
+//    so the taskbar stays reachable (no kiosk mode). F11 toggles.
+//  * Windowed geometry is restored from config.json and saved (debounced).
+//  * The window starts hidden and is shown once the geometry is applied, so
+//    it never flashes at a default position.
+ApplicationWindow {
+    id: root
+
+    property bool pseudoFullscreen: false
+    property string fullscreenScreen: ""
+    property string mode: "library"          // "library" | "mediacenter"
+    property bool layoutSettled: false
+
+    title: BuildInfo.name
+    visibility: Window.Hidden
+    flags: pseudoFullscreen ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+    color: Theme.surface
+    minimumWidth: 1024
+    minimumHeight: 640
+    font.family: Theme.fontFamilyBody
+
+    AppConfig { id: appConfig }
+    FoldersModel { id: foldersModel }
+    LibraryModel {
+        id: libraryModel
+        folders: foldersModel
+    }
+    LibraryFilterProxy {
+        id: libraryProxy
+        library: libraryModel
+        sortKey: appConfig.sectionValue("library", "sortKey")
+        sortAscending: appConfig.sectionValue("library", "sortAscending")
+    }
+    ScanController {
+        id: scanController
+        appConfig: appConfig
+        folders: foldersModel
+        library: libraryModel
+        onMessage: (text, isError) => toast.show(text, isError)
+    }
+    TmdbController {
+        id: tmdbController
+        appConfig: appConfig
+        library: libraryModel
+        onMessage: (text, isError) => toast.show(text, isError)
+    }
+    // Media Center has its own filters/sorting: only playable (online) movies.
+    LibraryFilterProxy {
+        id: mediaCenterProxy
+        library: libraryModel
+        onlineOnly: true
+        sortKey: appConfig.sectionValue("mediacenter", "sortKey")
+        sortAscending: appConfig.sectionValue("mediacenter", "sortAscending")
+    }
+    PlayerController {
+        id: playerController
+        appConfig: appConfig
+        library: libraryModel
+        onMessage: (text, isError) => toast.show(text, isError)
+        // Emitted once the player window is visible (or after a fallback
+        // timeout), only when "minimize while playing" is on.
+        onMinimizeRequested: {
+            root.minimizedForPlayback = true
+            // Not showMinimized(): that activates this window, and the
+            // full-screen player would lose focus and minimize itself.
+            WindowHelper.minimizeWithoutActivation(root)
+        }
+        // A run of a few seconds means the file was handed to an already open
+        // player instance; the movie is still playing there, so stay minimized.
+        onPlayerExited: (seconds) => {
+            if (root.minimizedForPlayback && seconds >= 5)
+                root.restoreAfterPlayback()
+        }
+    }
+
+    BackupRestoreController { id: backupController }
+
+    property bool minimizedForPlayback: false
+
+    function playFile(fileId) {
+        playerController.play(fileId, currentScreenName())
+    }
+
+    function restoreAfterPlayback() {
+        minimizedForPlayback = false
+        if (pseudoFullscreen)
+            enterFullscreen(fullscreenScreen)
+        else
+            root.visibility = Window.Windowed
+        root.raise()
+        root.requestActivate()
+    }
+
+    Binding { target: Theme; property: "fontScale"; value: appConfig.fontScale }
+
+    // ── Window placement ─────────────────────────────────────────────────
+    function currentScreenName() {
+        return WindowHelper.screenAt(root.x + root.width / 2, root.y + root.height / 2)
+               || WindowHelper.primaryScreenName()
+    }
+
+    function savedScreenName() {
+        const geo = appConfig.windowGeometry
+        return (geo.screen && WindowHelper.hasScreen(geo.screen)) ? geo.screen
+                                                                  : WindowHelper.primaryScreenName()
+    }
+
+    // The spec's minimum full-screen resolution is 1920x1080 (device pixels).
+    function supportsFullscreen(screenName) {
+        const s = WindowHelper.physicalSize(screenName)
+        return s.width >= 1920 && s.height >= 1080
+    }
+
+    function enterFullscreen(screenName) {
+        const g = WindowHelper.availableGeometry(screenName)
+        pseudoFullscreen = true
+        fullscreenScreen = screenName
+        root.x = g.x; root.y = g.y; root.width = g.width; root.height = g.height
+        root.visibility = Window.Windowed
+    }
+
+    function windowedGeometry() {
+        const geo = appConfig.windowGeometry
+        const avail = WindowHelper.availableGeometry(savedScreenName())
+        const w = Math.min(Math.max(geo.configured ? geo.width : avail.width * 0.8, minimumWidth), avail.width)
+        const h = Math.min(Math.max(geo.configured ? geo.height : avail.height * 0.8, minimumHeight), avail.height)
+        let x = geo.configured ? geo.x : avail.x + (avail.width - w) / 2
+        let y = geo.configured ? geo.y : avail.y + (avail.height - h) / 2
+        if (!WindowHelper.screenAt(x + w / 2, y + h / 2)) { // mostly off-screen: center
+            x = avail.x + (avail.width - w) / 2
+            y = avail.y + (avail.height - h) / 2
+        }
+        return Qt.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
+    }
+
+    function enterWindowed() {
+        const g = windowedGeometry()
+        pseudoFullscreen = false
+        root.x = g.x; root.y = g.y; root.width = g.width; root.height = g.height
+        root.visibility = Window.Windowed
+    }
+
+    function toggleFullscreen() {
+        if (pseudoFullscreen)
+            enterWindowed()
+        else if (supportsFullscreen(currentScreenName()))
+            enterFullscreen(currentScreenName())
+        else
+            toast.show(qsTr("Full screen needs a display of at least 1920×1080."), true)
+    }
+
+    function scheduleGeometrySave() {
+        if (layoutSettled && !pseudoFullscreen)
+            saveGeometryTimer.restart()
+    }
+
+    Component.onCompleted: {
+        MediaInfoStatus.load(appConfig.sectionValue("mediainfo", "libraryPath"))
+        mode = appConfig.startMode
+        const screenName = savedScreenName()
+        if (!appConfig.startFullscreen) {
+            enterWindowed()
+        } else if (supportsFullscreen(screenName)) {
+            enterFullscreen(screenName)
+        } else {
+            enterWindowed()
+            toast.show(qsTr("The display is smaller than 1920×1080 – starting in a window."), false)
+        }
+        settleTimer.start()
+    }
+
+    onXChanged: scheduleGeometrySave()
+    onYChanged: scheduleGeometrySave()
+    onWidthChanged: scheduleGeometrySave()
+    onHeightChanged: scheduleGeometrySave()
+
+    Timer { id: settleTimer; interval: 800; onTriggered: root.layoutSettled = true }
+
+    Timer {
+        id: saveGeometryTimer
+        interval: 500
+        onTriggered: {
+            if (!root.pseudoFullscreen && root.visibility === Window.Windowed)
+                appConfig.saveWindowGeometry(root.x, root.y, root.width, root.height, root.currentScreenName())
+        }
+    }
+
+    // Taskbar moved / screen resolution changed while in full screen.
+    Connections {
+        target: WindowHelper
+        function onScreensChanged() {
+            if (root.pseudoFullscreen)
+                root.enterFullscreen(WindowHelper.hasScreen(root.fullscreenScreen)
+                                     ? root.fullscreenScreen : WindowHelper.primaryScreenName())
+        }
+    }
+
+    Shortcut { sequence: "F11"; onActivated: root.toggleFullscreen() }
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.mode = "library" }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.mode = "mediacenter" }
+    Shortcut { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
+    Shortcut { sequence: "F1"; onActivated: aboutDialog.open() }
+
+    // ── Content ──────────────────────────────────────────────────────────
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        TopBar {
+            Layout.fillWidth: true
+            mode: root.mode
+            fullscreen: root.pseudoFullscreen
+            onModeSelected: (newMode) => root.mode = newMode
+            onFullscreenToggled: root.toggleFullscreen()
+            onSettingsRequested: settingsDialog.open()
+            onAboutRequested: aboutDialog.open()
+            onMinimizeRequested: root.showMinimized()
+            onCloseRequested: root.close()
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: root.mode === "library" ? 0 : 1
+
+            LibraryView {
+                foldersModel: foldersModel
+                library: libraryModel
+                proxy: libraryProxy
+                scanner: scanController
+                tmdb: tmdbController
+                appConfig: appConfig
+                fullscreenLayout: root.pseudoFullscreen
+                onNotify: (message, isError) => toast.show(message, isError)
+                onPlayRequested: (fileId) => root.playFile(fileId)
+            }
+
+            MediaCenterView {
+                library: libraryModel
+                proxy: mediaCenterProxy
+                appConfig: appConfig
+                onPlayRequested: (fileId) => root.playFile(fileId)
+            }
+        }
+    }
+
+    SettingsDialog {
+        id: settingsDialog
+        appConfig: appConfig
+        player: playerController
+        tmdb: tmdbController
+        backup: backupController
+        screenName: root.currentScreenName()
+    }
+
+    AboutDialog { id: aboutDialog }
+
+    Toast { id: toast }
+}

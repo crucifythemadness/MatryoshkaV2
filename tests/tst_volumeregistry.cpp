@@ -1,0 +1,127 @@
+#include "volumemonitor.h"
+#include "volumeregistry.h"
+
+#include <QDir>
+#include <QTemporaryDir>
+#include <QTest>
+
+namespace {
+VolumeIdentity disk(const QString &id, const QString &root)
+{
+    VolumeIdentity v;
+    v.id = id;
+    v.kind = VolumeKind::Removable;
+    v.label = QStringLiteral("WD");
+    v.mountRoot = root;
+    return v;
+}
+} // namespace
+
+class TestVolumeRegistry : public QObject
+{
+    Q_OBJECT
+private slots:
+    void addRejectsDuplicatesAndNested();
+    void addAbsorbsChildren();
+    void removePrunesUnusedVolumes();
+    void userNameSurvivesRemount();
+    void jsonRoundTrip();
+    void probeMarksUnknownVolumeOffline();
+    void probeFindsLocalFolder();
+};
+
+void TestVolumeRegistry::addRejectsDuplicatesAndNested()
+{
+    VolumeRegistry reg;
+    const VolumeIdentity e = disk("ser:11111111", "E:/");
+    QCOMPARE(reg.addFolder(e, "Films"), VolumeRegistry::AddResult::Added);
+    QCOMPARE(reg.addFolder(e, "Films"), VolumeRegistry::AddResult::AlreadyPresent);
+    QCOMPARE(reg.addFolder(e, "Films/2023"), VolumeRegistry::AddResult::InsideExisting);
+    QCOMPARE(reg.addFolder(e, "Series"), VolumeRegistry::AddResult::Added);
+    QCOMPARE(reg.addFolder(VolumeIdentity{}, "x"), VolumeRegistry::AddResult::Invalid);
+    QCOMPARE(reg.folders().size(), 2);
+    QCOMPARE(reg.volumes().size(), 1);
+}
+
+void TestVolumeRegistry::addAbsorbsChildren()
+{
+    VolumeRegistry reg;
+    const VolumeIdentity e = disk("ser:11111111", "E:/");
+    reg.addFolder(e, "Films/2023");
+    reg.addFolder(e, "Films/2024");
+    QCOMPARE(reg.addFolder(e, "Films"), VolumeRegistry::AddResult::Added);
+    QCOMPARE(reg.folders().size(), 1);
+    QCOMPARE(reg.folders().first().relativePath, QStringLiteral("Films"));
+}
+
+void TestVolumeRegistry::removePrunesUnusedVolumes()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:11111111", "E:/"), "Films");
+    reg.addFolder(disk("ser:22222222", "F:/"), "Films");
+    reg.removeFolder(0);
+    QCOMPARE(reg.volumes().size(), 1);
+    QCOMPARE(reg.volumes().first().id, QStringLiteral("ser:22222222"));
+}
+
+void TestVolumeRegistry::userNameSurvivesRemount()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:11111111", "E:/"), "Films");
+    QVERIFY(reg.setUserName("ser:11111111", "  Black WD 4TB "));
+    // Same disk comes back as F:
+    QVERIFY(reg.markSeen(disk("ser:11111111", "F:/"), 4000, 1000));
+    const VolumeRecord *v = reg.volume("ser:11111111");
+    QVERIFY(v);
+    QCOMPARE(v->displayName(), QStringLiteral("Black WD 4TB"));
+    QCOMPARE(v->lastMountRoot, QStringLiteral("F:/"));
+    QCOMPARE(v->freeBytes, 1000);
+}
+
+void TestVolumeRegistry::jsonRoundTrip()
+{
+    QTemporaryDir dir;
+    const QString file = dir.filePath("volumes.json");
+    VolumeRegistry reg;
+    reg.addFolder(disk("net:nas/films", "//nas/films/"), "");
+    reg.addFolder(disk("ser:11111111", "E:/"), "Films/Action");
+    reg.setUserName("ser:11111111", "Black WD 4TB");
+    QVERIFY(reg.save(file));
+
+    VolumeRegistry loaded;
+    QVERIFY(loaded.load(file));
+    QCOMPARE(loaded.folders().size(), 2);
+    QCOMPARE(loaded.folders().at(0).relativePath, QString());
+    QCOMPARE(loaded.folders().at(1).relativePath, QStringLiteral("Films/Action"));
+    QCOMPARE(loaded.volume("ser:11111111")->userName, QStringLiteral("Black WD 4TB"));
+    QCOMPARE(loaded.volume("ser:11111111")->kind, VolumeKind::Removable);
+}
+
+void TestVolumeRegistry::probeMarksUnknownVolumeOffline()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:DEADBEEF", "Q:/"), "Films");
+    const ProbeResult r = VolumeMonitor::probe(reg.volumes(), reg.folders());
+    QVERIFY(!r.volumes.value("ser:DEADBEEF").online);
+    QVERIFY(r.reachableFolders.isEmpty());
+}
+
+void TestVolumeRegistry::probeFindsLocalFolder()
+{
+    QTemporaryDir dir;
+    const QString path = QDir(dir.path()).absolutePath();
+    const VolumeIdentity v = VolumeId::identify(path);
+    QVERIFY(v.isValid());
+    if (v.fsType == QLatin1String("overlay"))
+        QSKIP("Container root file system (overlay): not a real volume");
+    VolumeRegistry reg;
+    const QString rel = VolumeId::relativePath(v.mountRoot, path);
+    QCOMPARE(reg.addFolder(v, rel), VolumeRegistry::AddResult::Added);
+    const ProbeResult r = VolumeMonitor::probe(reg.volumes(), reg.folders());
+    QVERIFY(r.volumes.value(v.id).online);
+    QVERIFY(r.reachableFolders.contains(VolumeMonitor::folderKey(v.id, rel)));
+    QVERIFY(r.volumes.value(v.id).totalBytes > 0);
+}
+
+QTEST_GUILESS_MAIN(TestVolumeRegistry)
+#include "tst_volumeregistry.moc"

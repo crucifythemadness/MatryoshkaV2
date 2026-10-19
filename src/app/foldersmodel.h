@@ -1,0 +1,85 @@
+#pragma once
+
+#include "libraryscanner.h"
+#include "volumemonitor.h"
+#include "volumeregistry.h"
+
+#include <QAbstractListModel>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+
+// Scan folders for QML, one row per folder, enriched with the live state of
+// its volume (online dot, current path, free space). Owns the VolumeRegistry
+// (persisted to Paths::volumesFile()) and the VolumeMonitor.
+class FoldersModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(int onlineCount READ onlineCount NOTIFY statusChanged)
+
+public:
+    enum Role {
+        VolumeIdRole = Qt::UserRole + 1,
+        VolumeNameRole,     // user name, else label, else root
+        VolumeLabelRole,
+        UserNameRole,
+        KindRole,           // "fixed" | "removable" | "network" | "unknown"
+        RelativePathRole,
+        PathRole,           // absolute path (current mount, else last known)
+        OnlineRole,         // volume online AND folder exists
+        VolumeOnlineRole,
+        FreeBytesRole,      // -1 = unknown
+        TotalBytesRole,
+    };
+    Q_ENUM(Role)
+
+    explicit FoldersModel(QObject *parent = nullptr);
+    ~FoldersModel() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    int count() const { return int(m_registry.folders().size()); }
+    int onlineCount() const;
+
+    // Returns an empty string on success, otherwise a user-facing message.
+    Q_INVOKABLE QString addFolder(const QUrl &folderUrl);
+    Q_INVOKABLE void removeFolder(int row);
+    Q_INVOKABLE bool renameVolume(const QString &volumeId, const QString &name);
+    Q_INVOKABLE void refresh();
+
+    const VolumeRegistry &registry() const { return m_registry; }
+    const VolumeMonitor &monitor() const { return m_monitor; }
+
+    // Reachable scan folders as scan roots; optionally only those of one
+    // volume, or one specific folder.
+    QList<ScanRoot> scanRoots(const QString &volumeId = QString(), const QString &relativePath = QString()) const;
+    QString volumeName(const QString &volumeId) const;
+    bool isVolumeOnline(const QString &volumeId) const { return m_monitor.isOnline(volumeId); }
+    // Current mount root, or the last known one while offline.
+    QString volumeRoot(const QString &volumeId) const;
+    bool firstProbeDone() const { return m_firstProbeDone; }
+
+signals:
+    void countChanged();
+    void statusChanged();
+    void probeCompleted();
+    // Only after the first probe: a known volume went from offline to online.
+    void volumeCameOnline(const QString &volumeId);
+    void folderRemoved(const QString &volumeId, const QString &relativePath);
+
+private:
+    void onMonitorUpdated();
+    void detectTransitions();
+    void persist();
+    void syncMonitor();
+    QString displayPath(const ScanFolder &folder, const VolumeRecord &volume) const;
+
+    VolumeRegistry m_registry;
+    VolumeMonitor m_monitor;
+    QString m_filePath;
+    QSet<QString> m_onlineVolumes;
+    bool m_firstProbeDone = false;
+};

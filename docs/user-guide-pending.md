@@ -1,0 +1,101 @@
+# User guide – pending notes
+
+User-visible changes collected per milestone. The user guide itself
+(`docs/MatryoshkaV2-User-Guide.md`, with screenshots) is written once before 1.0.0.
+
+## M1 – Foundation
+* **Start-up:** MatryoshkaV2 starts in full screen by default. Full screen leaves the taskbar visible. Displays below 1920×1080 automatically start in a window. **F11** switches between full screen and window.
+* **Modes:** the switch in the top bar selects **Library** (Ctrl+1) or **Media Center** (Ctrl+2).
+* **Scan folders** (left panel of Library mode):
+  * **Add folder…** opens a folder picker. Local disks, USB drives and network shares (UNC paths or mapped drive letters) all work.
+  * A folder that is already covered by another scan folder is refused. Adding a parent folder replaces the sub-folders it contains.
+  * Each row shows a green (online) or red (offline) dot, the drive name, the path and the free space with a usage bar. Offline drives show the last known values.
+  * Hovering a row reveals **Rename drive** (a friendly name such as "Black WD 4TB") and **Remove folder**. Removing a folder never touches the files.
+  * Drives are recognised by their ID, not their letter. A USB disk that comes back as F: instead of E: is still the same drive.
+  * The status is checked every 10 seconds; the refresh button checks immediately.
+* **Settings** (gear icon or Ctrl+,) › General:
+  * Start in full screen.
+  * Start mode (Library or Media Center).
+  * Font size slider (80–160 %).
+* Window size and position, and the widths of the resizable panels, are remembered. Window mode and full screen each keep their own set of panel widths.
+
+## M2 – Scan & Library
+* **Scanning:**
+  * **Scan all** (toolbar or F5) reads every online scan folder. The rescan button on a folder row (on hover) scans just that folder.
+  * A bar under the toolbar shows the progress: first "Looking for movies… N files found", then "Reading media info… x of y" with a percentage. **Cancel** stops the scan and leaves the library unchanged.
+  * Only new or changed files are read again, so a repeated scan is quick.
+  * Offline drives are never scanned. Their movies stay in the library, shown dimmed with a red dot.
+* **Automatic scan** (Settings › Scan & MediaInfo): *Manual* (default) or *At startup and whenever a drive comes online*.
+* **The library table:**
+  * Columns: online dot, title, year, quality (4K/1080p/720p/SD), codec (H.264, HEVC, AV1 …) with an HDR/DV badge, audio languages, subtitle languages, length, size and drive.
+  * Click a column header to sort, click again to reverse. Drag the left edge of a header to resize a column. Widths are remembered separately for window and full screen.
+  * Keyboard: ↑/↓, PgUp/PgDn, Home/End.
+* **Search** (Ctrl+F) takes free text (title, year, file or folder name, drive name) plus keywords, all combined:
+  * `4k`, `1080p`, `720p`, `sd`
+  * `hevc`, `h264`, `av1`, `hdr`, `dv`
+  * `audio:de`, `audio:german`, `sub:en`
+  * `online`, `offline`, `dup`, `year:2023`
+  * The chips below the search field filter by quality, codec, HDR, online only and duplicates.
+  * The selected movie stays selected while it matches. If a search or filter hides it, the first match is selected, so the details always belong to a movie in the list.
+* **Details pane** (right): title and year, large badges, and where the file is. For an offline file: "On 'Black WD 4TB' (offline) in /Films/2023". It also shows video details, every audio track (language, format, channels, bitrate, default), all subtitle languages (forced marked), file size, length and bitrate, plus other copies of the same movie.
+* **Statistics:** each folder row shows "N movies · size". The card at the bottom of the left panel shows movies total, online, offline and total size.
+* **Duplicates and moved files:** files with the same size, bitrate and length are duplicates (marked ⧉, "Duplicates" chip). A file moved to another folder is recognised on the next scan and keeps its entry.
+* **Settings › Scan & MediaInfo:**
+  * Automatic scan, parallel reads for local drives and network shares (1–4), file extensions (default `mkv`).
+  * MediaInfo analysis speed (Fast / Normal / Thorough) and whether to read track titles.
+  * MediaInfo library status, with an option to choose another `MediaInfo.dll`.
+* **View modes:** only the table exists today. The poster grid follows with TMDB covers, the card list in version 2.
+* Removing a scan folder also removes its movies from the library. The files on the drive are never touched.
+
+## M3 – Playback & Media Center
+* **Playing a movie:**
+  * In Library mode, double-click a row, press Enter, or click **Play** in the details pane.
+  * In Media Center mode, click a poster, then the big **Play** button.
+  * Movies on offline drives cannot be played; a message names the drive.
+* **Player** (Settings › Player):
+  * MPC-HC (Windows default, found automatically) or mpv (Linux default). **Browse…** picks another executable, **Auto** goes back to automatic detection.
+  * Switches: full screen, start playing immediately, close the player at the end, start muted, always open a new player window, open in the background.
+  * Monitor ("Same as MatryoshkaV2" or a fixed monitor), volume, MPC-HC window layout (view preset).
+  * For mpv, preferred audio and subtitle languages.
+  * Extra arguments, plus a live **command line preview**.
+  * *Minimize MatryoshkaV2 as soon as the player window appears* (on by default). MatryoshkaV2 waits until MPC-HC or mpv is really visible, so nothing else flashes up; if no window shows within 10 s it minimizes anyway. The window comes back when the player closes. If MPC-HC was already open and took over the movie, MatryoshkaV2 stays minimized. Turn on "Always open a new player window" to avoid that. MatryoshkaV2 steps aside without taking the focus, so the player stays in front.
+* **Media Center mode** (mouse only):
+  * Shows only movies on connected drives, as a poster wall. Generated posters (colour and initial) are shown until TMDB covers arrive.
+  * Chips filter by quality (All, 4K, 1080p, 720p, HDR). Sort buttons: A–Z, Newest, Year, Last played. The **A–Z strip** on the right shows one letter; letters without movies are dimmed, "All" resets.
+  * Click a poster to see details: title, year, length, size, quality badges, audio and subtitle languages, and how often and when it was played.
+  * Close the details with ✕, a click outside, or the **right mouse button**.
+* MatryoshkaV2 counts how often each movie was played and remembers when. The count survives rescans and moved files.
+
+## M4 – TMDB (posters, plot, cast)
+* **Setup** (Settings › TMDB):
+  * Switch on "Load posters, plot and cast from TMDB".
+  * Paste your free personal TMDB key (themoviedb.org › Settings › API; the "API key" or the "API read access token" both work). **Test key** checks it.
+  * Preferred language (e.g. de-DE), fallback language (en-US) and region (CH). Missing German texts come from the fallback language. Posters are chosen in the same order, then without text.
+  * Poster size (342 / 500 / 780 px / original), backdrops on/off, director and cast on/off.
+  * *Match new movies automatically after each scan* (on by default). Buttons: **Match new movies now**, **Match all again**, **Refresh data and posters**.
+  * The page shows the TMDB logo and the notice "This product uses the TMDB API but is not endorsed or certified by TMDB".
+* **Matching:** MatryoshkaV2 searches TMDB with the folder's "Title (Year)". Umlauts written as ae/oe/ue and different punctuation still match. The year must fit (±1), so a remake is never picked for the original. A line under the toolbar shows the progress, with **Stop**.
+* **What you get:**
+  * The TMDB title (in your language) and year in the table, grid and Media Center.
+  * In the details pane: poster, tagline, ★ rating, genres, runtime, director, original title, plot and cast, plus a **TMDB ↗** link.
+  * In Media Center: real posters, the plot, and the backdrop as a faded background of the detail view.
+  * Search also finds genres, directors and actors (e.g. `pacino`, `thriller`).
+* **Fix match…** (details pane, Library mode):
+  * The search field is pre-filled with title and year; the results show posters and plots, and the current match is marked. **Use this** sets the movie.
+  * **Not on TMDB** stops automatic matching for that file.
+  * A manual choice is never changed by automatic matching.
+* **Poster grid:** the second view button in the Library toolbar shows posters instead of the table. Click selects, double-click plays.
+* **Offline and six-month rule:** posters and texts are stored locally, so they also show while a drive is offline. As TMDB's terms require, data is refreshed after five months and hidden after six months until it has been refreshed.
+
+## M5 – Finish (backup, About, settings, packages)
+* **About** (ⓘ in the top bar, or F1): version, build date, Qt, compiler, system, license, the TMDB notice, and **About the developers** (Claude, CrucifyTheMadness with links).
+* **Settings › Backup & Restore:**
+  * **Back up…** shows the four parts with their size: Settings (incl. TMDB key), Scan folders and drives, Library, Covers and TMDB data. All are on; switch off what you do not need (covers can be downloaded again). Then choose where to save the ZIP (default `MatryoshkaV2-Backup-<date>.zip` in Documents). A progress bar with **Cancel** is shown; a cancelled backup leaves no file.
+  * **Restore…**: **Choose…** a backup. The dialog shows when and with which version it was made and offers the parts it contains. **Restore and restart** asks once more, then MatryoshkaV2 closes and starts again with the restored parts. The chosen parts *replace* the current ones (covers are replaced, not merged).
+  * The same backup works on Windows and Linux.
+* **Settings › General:**
+  * **Data folder** shows where everything is stored, with **Open folder**.
+  * **Reset all settings…** (with confirmation) sets all options back to their defaults. Scan folders, library and covers stay, and so do the window position, panel sizes and the TMDB key.
+* **Packages (screenshots of the installer):**
+  * Windows: `MatryoshkaV2-<version>-setup.exe` installs for the current user (no admin rights; "for all users" is offered), with a Start menu entry, an optional desktop icon and an uninstaller. Uninstalling keeps your data. `MatryoshkaV2-<version>-win64.zip` is the portable version (unzip, start `MatryoshkaV2.exe`).
+  * Linux: `matryoshkav2-<version>-linux-x86_64.tar.gz` – unpack, run `./matryoshkav2`; `./install-desktop-entry.sh` adds a menu entry. Install mpv for playback. Needs glibc 2.39+ (Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer).

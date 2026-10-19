@@ -1,0 +1,134 @@
+#pragma once
+
+#include "foldersmodel.h"
+#include "libraryentry.h"
+#include "librarystore.h"
+#include "tmdbcache.h"
+#include "tmdbservice.h"
+
+#include <QAbstractListModel>
+#include <QHash>
+#include <QTimer>
+#include <QtQml/qqmlregistration.h>
+
+// All library files for QML, one row per file. Rows carry derived values
+// (badges, languages, search key) and the live online state of their volume.
+// Loaded from library.json at start; changes are saved debounced and off the
+// GUI thread.
+class LibraryModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(FoldersModel *folders READ folders WRITE setFolders NOTIFY foldersChanged)
+    Q_PROPERTY(int totalCount READ totalCount NOTIFY statsChanged)
+    Q_PROPERTY(int onlineCount READ onlineCount NOTIFY statsChanged)
+    Q_PROPERTY(int offlineCount READ offlineCount NOTIFY statsChanged)
+    Q_PROPERTY(double totalBytes READ totalBytes NOTIFY statsChanged)
+    Q_PROPERTY(int duplicateCount READ duplicateCount NOTIFY statsChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY statsChanged)
+
+public:
+    enum Role {
+        IdRole = Qt::UserRole + 1,
+        TitleRole,
+        YearRole,
+        ResolutionRole,
+        CodecRole,
+        HdrRole,
+        AudioLanguagesRole,     // QStringList of codes
+        SubtitleLanguagesRole,
+        DurationRole,           // ms
+        SizeRole,               // bytes
+        VolumeNameRole,
+        OnlineRole,
+        PathRole,               // native absolute path (current or last known)
+        FileNameRole,
+        DuplicateRole,          // group number, 0 = unique
+        HasMediaInfoRole,
+        PlayCountRole,
+        LastPlayedRole,         // QDateTime (invalid = never)
+        PosterRole,             // file:// URL of the cached TMDB poster, "" if none
+        TmdbIdRole,
+    };
+    Q_ENUM(Role)
+
+    explicit LibraryModel(QObject *parent = nullptr);
+    ~LibraryModel() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    FoldersModel *folders() const { return m_folders; }
+    void setFolders(FoldersModel *folders);
+
+    int totalCount() const { return int(m_entries.size()); }
+    int onlineCount() const { return m_onlineCount; }
+    int offlineCount() const { return totalCount() - m_onlineCount; }
+    double totalBytes() const { return double(m_totalBytes); }
+    int duplicateCount() const { return m_duplicateCount; }
+    int revision() const { return m_revision; }
+
+    const LibraryEntry &entry(int row) const { return m_entries.at(row); }
+    bool isOnline(int row) const { return m_online.value(row); }
+    QList<MediaFile> files() const;
+
+    // Replaces the whole library (scan result) and saves it.
+    void setFiles(const QList<MediaFile> &files);
+
+    Q_INVOKABLE QVariantMap details(const QString &id) const;
+    Q_INVOKABLE QVariantMap folderStats(const QString &volumeId, const QString &relativePath) const;
+    Q_INVOKABLE void removeFolderEntries(const QString &volumeId, const QString &relativePath);
+
+    // Playback support (PlayerController).
+    bool isOnlineById(const QString &id) const;
+    QString filePathById(const QString &id) const;      // current absolute path, "" if unknown
+    QString volumeNameById(const QString &id) const;
+    void markPlayed(const QString &id);
+
+    // First letters ("A".."Z", "#") that have at least one movie - A-Z strip.
+    Q_INVOKABLE QStringList initials(bool onlineOnly) const;
+
+    // TMDB support (TmdbController). The cache is owned by the controller.
+    void setTmdbCache(const TmdbCache *cache);
+    QList<TmdbMatchRequest> tmdbCandidates(bool includeChecked) const;  // files to match automatically
+    QList<int> tmdbIdsInUse() const;
+    QStringList fileIdsWithTmdb(int tmdbId) const;
+    void setTmdbMatch(const QString &fileId, int tmdbId, bool manual);
+    void markTmdbChecked(const QString &fileId);
+    void refreshTmdb(int tmdbId);                    // movie data/poster changed
+
+signals:
+    void foldersChanged();
+    void statsChanged();
+    void onlineStateChanged();
+    void filesReplaced();                            // after a scan result / folder removal
+
+private:
+    std::optional<TmdbMovie> movieFor(const MediaFile &file) const;  // none if unmatched or expired
+    LibraryEntry makeEntry(const MediaFile &file) const;
+    QString posterUrl(const MediaFile &file) const;           // "" if none / expired
+    QString backdropUrl(const MediaFile &file) const;
+    QVariantMap tmdbDetails(const MediaFile &file) const;
+    void updateEntry(int row);
+    void rebuild(const QList<MediaFile> &files);
+    void refreshOnline();
+    void updateStats();
+    void scheduleSave();
+    void saveNow();
+    QString absolutePath(const MediaFile &file) const;
+    QString volumeName(const QString &volumeId) const;
+    QVariantList duplicatesOf(const LibraryEntry &e) const;
+
+    FoldersModel *m_folders = nullptr;
+    const TmdbCache *m_tmdb = nullptr;
+    QList<LibraryEntry> m_entries;
+    QList<bool> m_online;
+    QHash<QString, int> m_rowById;
+    JsonLibraryStore m_store;
+    QTimer m_saveTimer;
+    int m_onlineCount = 0;
+    qint64 m_totalBytes = 0;
+    int m_duplicateCount = 0;
+    int m_revision = 0;
+};
