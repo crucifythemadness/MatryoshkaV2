@@ -28,7 +28,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 ### 1.3 Scope of version 1.0.0
 * Windows 10/11 and Linux. C++20, Qt 6.10 with QML.
 * Container formats: MKV only. The extension list is configurable for later formats.
-* Movies only. TV series support is deferred (see `docs/ROADMAP.md`).
+* Movies and, since M6, TV series (episodes recognised automatically, grouped by show; see §7.6.1).
 * Player: MPC-HC (Windows) and mpv (Linux) via command line.
 * Optional TMDB integration with the user's own API key.
 * JSON persistence. Backup/restore including covers.
@@ -135,18 +135,20 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `mediainforeader` | Loads MediaInfoLib at run time (`QLibrary`, no SDK); `read()` with one handle per call (thread-safe) |
 | `languages` | Normalises MediaInfo language codes to ISO 639-1 ("ger", "de-CH" → "de"); display names |
 | `badgeclassifier` | Resolution (4K/1080p/720p/SD), codec (H.264/HEVC/AV1/…), HDR (HDR/DV) labels; channel layout |
-| `titleparser` | Title + year from "Title (Year)" folders, else from release-style file names |
-| `libraryentry` | `MediaFile` + derived values computed once (badges, distinct languages, lower-case search key, duplicate group) |
+| `titleparser` | Title + year from "Title (Year)" folders, else from release-style file names; episodes (show, season, episode, episode title) via `parseEpisode`; `applyTo(MediaFile&)` sets the kind |
+| `seriesgrouper` | Groups episode files into shows (key `tv:<id>` or `s:<title>|<year>`), episode order, TMDB show id propagation, "next up" |
+| `libraryentry` | `MediaFile` + derived values computed once (badges, distinct languages, episode label, lower-case search key, duplicate group) |
 | `searchquery` | Parses the search text into AND-combined terms (technical tokens + free text) |
 | `duplicatedetector` | Moved-file matching and duplicate groups (size + overall bitrate + duration) |
-| `librarystore` | `ILibraryStore` interface + `JsonLibraryStore` (`library.json`, compact, atomic) |
+| `librarystore` | `ILibraryStore` interface + `JsonLibraryStore` (`library.json`, compact, atomic; format version 2, migrates version 1 on load) |
 | `libraryscanner` | Worker: discover → classify → parallel MediaInfo read → finalize; injectable reader for tests |
 | `playerprofile` | `PlayerSettings` (config section `player`) and the MPC-HC / mpv command lines; player auto-detection (registry, Program Files, PATH) |
 | `mpvipcwatcher` | mpv JSON IPC client: reports when mpv's video window exists (`vo-configured`) |
 | `tmdbcache` | `TmdbMovie` + local cache (`tmdb/<id>.json`, `covers/<id>.jpg`, `covers/<id>_backdrop.jpg`); refresh after 150 days, expiry after 180 days |
 | `tmdbmatcher` | Title normalisation (case, accents, ä→ae, punctuation), similarity (Levenshtein), year rule, best candidate |
 | `tmdbclient` | Async REST client: v3 key or v4 token, ≤ 4 parallel requests, 429 `Retry-After`, key-free error texts |
-| `tmdbservice` (+ `_fetch`) | Pipeline: search (3 attempts) → match → details (+ fallback language) → poster/backdrop → cache; one fetch per movie for many files; `TmdbSettings` (config section `tmdb`) |
+| `tmdbshowcache` | `TmdbShow` (+ seasons, episodes) and its cache in `tmdb/tv/`, `covers/tv/` (own id space); same refresh/expiry rule |
+| `tmdbservice` (+ `_fetch`, `_tv`) | Pipeline: search (3 attempts) → match → details (+ fallback language) → poster/backdrop → cache; one fetch per movie for many files; `TmdbSettings` (config section `tmdb`) |
 | `backuparchive` (+ `backuprestore.cpp`) | Backup ZIP (miniz, streamed through `QFile` callbacks): `create`, `inspect`, `extract` into the staging folder; `PendingRestore` puts staged files in place at start-up |
 
 ### 5.3 Level 2 – app (`src/app`, `qml/`)
@@ -157,33 +159,36 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `BuildInfo` (singleton) | AppInfo for QML |
 | `WindowHelper` (singleton) | Per-screen available geometry, physical resolution, screen at point |
 | `FoldersModel` | List model of scan folders + live volume status; owns `VolumeRegistry` and `VolumeMonitor`; emits `probeCompleted`, `volumeCameOnline`, `folderRemoved`; resolves online folders to `ScanRoot`s |
-| `LibraryModel` | All library files (`LibraryEntry` rows) + online state per row; stats; `details(id)` (`librarydetails.cpp`); debounced background save |
-| `LibraryFilterProxy` | Search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles) |
+| `LibraryModel` | All library files (`LibraryEntry` rows) + online state per row; stats (incl. movie/episode counts); `details(id)` (`librarydetails.cpp`); `setWatched`; TMDB TV per show (`libraryshows.cpp`: candidates, show matches, show posters, kind override); debounced background save |
+| `LibraryFilterProxy` | Kind (`mediaType`: Movies / Series switch), search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles; episodes of a show in season/episode order) |
 | `ScanController` | Owns the scanner's worker thread; queues/merges requests; applies results; auto-scan logic; toast messages |
 | `MediaInfoStatus` (singleton) | MediaInfo availability/version/path for the settings page |
 | `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page |
-| `TmdbController` | Owns `TmdbCache` + `TmdbService`; applies Settings › TMDB; startup refresh and auto match; Fix Match API; links the cache into `LibraryModel` (display titles, posters, details) |
+| `TmdbController` | Owns `TmdbCache`, `TmdbShowCache` + `TmdbService`; matches shows too (one request per show), completes new seasons; applies Settings › TMDB; startup refresh and auto match; Fix Match API; links the cache into `LibraryModel` (display titles, posters, details) |
 | `BackupRestoreController` | Backup, inspect and restore on the thread pool with progress and Cancel; category sizes; data folder; restart to finish a restore |
-| `LibraryFilterProxy` (2nd instance) | Media Center has its own proxy with `onlineOnly: true`, its own sorting (config section `mediacenter`) and the A–Z `initial` filter |
+| `LibraryFilterProxy` (2nd instance) | Media Center has its own proxy with `onlineOnly: true`, `mediaType: "movie"`, its own sorting (config section `mediacenter`) and the A–Z `initial` filter |
+| `SeriesModel` | One row per show, built with `SeriesGrouper` from `LibraryModel` (reset on library reset; play/watched/online changes are merged into a debounced refresh that only emits `dataChanged` while the set of shows is unchanged, so the wall keeps its scroll position); `details(key)` (seasons, episodes, next up), `initials()`, `keyOfFile()`, `revision` |
+| `SeriesFilterProxy` | Media Center series wall: `onlineOnly`, A–Z `initial`, the same sort keys as the movie wall (title, newest episode, year, last played episode) |
 | `Main.qml` | Composition root, window placement, full screen/windowed, shortcuts |
 | `Theme.qml` | The only QML singleton for design tokens: colors, fonts, spacing, `fontScale` |
 | `TopBar.qml` | Logo, mode switch, About, settings, full screen; minimize/close in full screen |
 | `LibraryView.qml` | `SplitView`: FoldersPanel / library / details, persisted widths |
 | `FoldersPanel.qml`, `FolderRow.qml`, `RenameVolumeDialog.qml` | Scan-folder management |
-| `LibraryToolbar.qml`, `ScanProgressBar.qml` | Search field, filter chips, count, view mode, Scan all; live scan progress with Cancel |
-| `LibraryTable.qml`, `LibraryRow.qml` | Virtualized sortable table with resizable, persisted column widths; rows marked by file id (`LibraryView.selectedId` is the only selection; table and grid only emit `selectRequested`). If a filter hides the selection, `LibraryView` selects the first match |
+| `LibraryToolbar.qml`, `ScanProgressBar.qml` | Movies / Series switch, search field, filter chips, count, view mode, Scan all; live scan progress with Cancel |
+| `LibraryTable.qml`, `LibraryRow.qml` | Virtualized sortable table with resizable, persisted column widths (splitter model: dragging a header boundary trades width between its two neighbours; `fitWidths()` shrinks the columns to the table so none is cut off, Title takes the rest); Series mode swaps "Year" for "Ep." and "Episode title" and names the title column "Show"; rows marked by file id (`LibraryView.selectedId` is the only selection; table and grid only emit `selectRequested`). If a filter hides the selection, `LibraryView` selects the first match |
 | `DetailsPane.qml`, `DetailsHeader.qml` | Title, badges, location (incl. offline wording), video/audio/subtitle/file details, other copies |
 | `LibraryStatsCard.qml` | Library totals in the folders panel |
-| `MediaCenterView.qml`, `MovieCard.qml`, `AlphabetStrip.qml`, `MediaCenterDetail.qml` | Media Center mode: poster wall, quality chips, sort buttons, A–Z strip, detail overlay with Play |
+| `MediaCenterView.qml`, `MovieCard.qml`, `AlphabetStrip.qml`, `MediaCenterDetail.qml` | Media Center mode: Movies / Series switch, poster wall, quality chips, sort buttons, A–Z strip, detail overlay with Play |
+| `SeriesCard.qml`, `MediaCenterSeriesDetail.qml` | Show poster (unwatched badge / ✓) and the show overlay: Continue, season tabs, Mark season watched, episode list with watched toggle and Play |
 | `components/PosterPlaceholder.qml`, `components/PosterImage.qml` | Generated poster (gradient per title, initial, title, year); `PosterImage` shows the cached TMDB cover (rounded via `MultiEffect` mask) and falls back to the generated one |
 | `LibraryGrid.qml` | Library view mode "Poster grid" (click selects, double-click plays) |
-| `TmdbInfo.qml`, `FixMatchDialog.qml`, `FixMatchResult.qml`, `TmdbProgressLine.qml` | TMDB block of the details pane; manual matching; progress line with Stop |
+| `TmdbInfo.qml`, `FixMatchDialog.qml`, `FixMatchResult.qml`, `TmdbProgressLine.qml` | TMDB block of the details pane (movies and episodes, "Created by" for shows); manual matching with a Movie / Series switch; progress line with Stop |
 | `TmdbSettingsPage.qml`, `TmdbAttribution.qml` | Settings › TMDB; TMDB logo + required notice |
 | `PlayerSettingsPage.qml` | Settings › Player |
 | `SettingsDialog.qml`, `ScanSettingsPage.qml` | Settings sections: General (M1; data folder + reset in M5), Scan & MediaInfo (M2) |
 | `BackupSettingsPage.qml`, `BackupDialog.qml`, `RestoreDialog.qml` | Settings › Backup & Restore and its two dialogs |
 | `AboutDialog.qml` | About MatryoshkaV2 (facts as in Oborcopy + TMDB notice) and "About the developers" |
-| `components/` | Themed controls: buttons, switch, radio, slider, text field, popup, toast, status dot, space bar, empty state, SVG icon, badge, filter chip |
+| `components/` | Themed controls: buttons, switch, radio, slider, text field, popup, toast, status dot, space bar, empty state, SVG icon, badge, filter chip, segmented control (mode switch, Movies / Series), big chip (Media Center) |
 
 ---
 
@@ -259,7 +264,14 @@ On the GUI thread, `FoldersModel::onMonitorUpdated` records new mount roots and 
    5. The file gets `tmdbId` and `LibraryModel` rebuilds its row: display title and year, search key (TMDB titles, genres, director, cast), poster.
    6. Several files waiting for the same movie share one fetch.
 4. **Fix match:** the user searches and chooses a movie → `assign()` → `tmdbManual = true`, which automatic matching never changes. *Not on TMDB* stores `tmdbId = 0` + manual. If the chosen movie cannot be loaded, the error is shown.
-5. **Errors:** 401 stops all TMDB work and shows "TMDB rejected the API key". No automatic requests follow until the key is changed. Over HTTP/2 Qt reports the 401 only as `AuthenticationRequiredError`, which is mapped to 401. Running matches are tracked, so start-up and post-scan matching never request the same file twice. Other network errors leave the file untried (retried next time). Error texts never contain the URL or key.
+5. **TV shows** (`tmdbservice_tv.cpp`, M6): episodes are never searched as movies. `LibraryModel::tmdbShowCandidates` sends **one request per show** (its parsed title + year, all its file ids, the seasons the user has):
+   1. `search/tv` with the same three attempts (year as `first_air_date_year`).
+   2. `tv/{id}` (credits, images), with the plot from the fallback language if needed.
+   3. One `tv/{id}/season/{n}` per season the user has. Empty or placeholder episode names ("Episode 3", "Folge 3") and missing plots are filled from the fallback language. A season TMDB does not know (404) is stored empty, so it is not asked for again.
+   4. Poster and backdrop, then `tmdb/tv/<id>.json`.
+
+   All files of the show get `tmdbShow`. A fresh cached show that has all requested seasons needs no request. After a scan, matched shows with newly scanned seasons are completed (`tmdbShowSeasons(true)` → `refreshShows`), and new episodes inherit the show id (`SeriesGrouper::propagateShowIds`). Fix match for an episode searches shows and applies to the whole show; *Not on TMDB* marks the whole show. Choosing the other kind (Movie / Series) also changes the file's kind (`LibraryModel::setMediaType`, pinned with `typeManual`).
+6. **Errors:** 401 stops all TMDB work and shows "TMDB rejected the API key". No automatic requests follow until the key is changed. Over HTTP/2 Qt reports the 401 only as `AuthenticationRequiredError`, which is mapped to 401. Running matches are tracked, so start-up and post-scan matching never request the same file twice. Other network errors leave the file untried (retried next time). Error texts never contain the URL or key.
 
 ---
 
@@ -313,6 +325,21 @@ Fallback: `dev:<device>`. It is not stable across reboots and is used only when 
 2. Otherwise the file name: dots/underscores become spaces, and the title ends at the first year or release tag (2160p, x265, bluray, web, german, dl, …), e.g. `the.epstein.files.2024.1080p.hdtv.h264-cbfm.mkv` gives *the epstein files*, 2024.
 3. Otherwise the file base name.
 
+Episodes are checked first (`parseEpisode`, `applyTo`); only files that are no episode get the movie rules above.
+
+### 7.6.1 Episodes and shows
+* **Episode or movie.** A file is an episode if its parent folder is a season folder (`Season 01`, `Staffel 1`, `Saison 3`, `Series 2`, `Specials` = season 0), or if its name has a marker: `S01E02`, `s1e2`, `S01.E02`, multi-episode `S01E01E02` / `S01E01-E02` / `S01E01-02`, or `1x02`. Markers need a separator on both sides, so `1920x1080` and `x264` never match. Everything else is a movie. Not supported: `Show - 05` outside a season folder.
+* **Inside a season folder** a bare number is enough: `E05`, `Ep 05`, `Folge 05`, `05 - Title`, `Title - 05`; without one the episode number is 0 and the file sorts by name.
+* **Show name:** the folder above the season folder (`Dark (2017)` → *Dark*, 2017), else a `Title (Year)` parent folder, else the file name before the marker (a trailing year becomes the show year: `The.Office.2005.S03E10` → *The Office*, 2005), else the parent folder (`Dark/S02E05.mkv`).
+* **Episode title:** the text after the marker up to the first release tag, resolution or year (`Show.S01E02.Cats.in.the.Bag.1080p` → *Cats in the Bag*).
+* `title`/`year` of an episode hold the show, so sorting, search and the A–Z strip work unchanged.
+* **Kind forced by the user** (`typeManual`, from Fix Match in M6 step C) is kept by every re-parse.
+* **Grouping** (`SeriesGrouper`): by TMDB show id once matched, else by normalised title + year. An episode without a year joins the only show of that title that has one. Order: season (Specials last) → episode → file name.
+* **Watched** = play count > 0. "Mark watched/unwatched" sets the count to 1/0.
+* **Next up:** the first unwatched online episode after the last watched one, else the first unwatched one (gaps are offered again later); Specials are never "next"; two files of one episode count as watched if either is.
+* **Migration:** `library.json` version 1 knew only movies. On load, version 1 files are re-parsed once (string work only, about 1 ms per 1,000 files, on the GUI thread as part of the existing load) and saved as version 2. Files that turn out to be episodes lose an automatic movie match (it was wrong); a manual movie match pins the file as a movie.
+* **TMDB:** episodes are never matched as movies (`tmdbCandidates` skips them).
+
 ### 7.7 Search (`SearchQuery`)
 All terms must match (AND). Technical tokens: `4k 2160p uhd 1080p 720p sd`, `hevc h265 x265 h264 avc x264 av1 vp9 mpeg2`, `hdr dv`, `audio:<lang> sub:<lang>` (code like `de`/`ger` or a name prefix like `german`), `online offline dup`, `year:2023` or a bare year. Anything else (or `"quoted text"`) is a substring of the precomputed search key: title, year, file name, folder name, drive name. The filter chips add facet filters on top of the text.
 
@@ -338,12 +365,18 @@ The executable is found as follows. MPC-HC: the configured path, then `HKCU/HKLM
 * Filtering needs no keyboard: quality chips (All / 4K / 1080p / 720p, HDR), sort buttons (A–Z, newest added, year, last played; saved in config section `mediacenter`), and the A–Z strip (`initial` filter). `LibraryFilterProxy::initialOf` maps umlauts to their base letter and digits/other to "#". Letters without movies are dimmed.
 * The grid has at least 3 columns (cell about 230 px × font scale). Cards are fully clickable, lift on hover and show a play hint.
 * Detail overlay: closed by ✕, a click outside the panel, or the **right mouse button** (the "back" gesture on the sofa).
+* The overlay takes all mouse input with `MouseArea`s (scrim and panel), not `TapHandler`s. A `TapHandler` only grabs passively, so clicks used to reach the poster underneath and open another movie. Wheel and hover are swallowed too.
+* The **Play** row always stays inside the panel, whatever the screen height, font scale or amount of text. The panel is capped at the window height. Header (title max. 2 lines, meta, badges) and Play row keep their size, and only the middle part (languages, TMDB line, plot, cast) shrinks:
+  * The plot takes the height that is left and is shortened with "…". `maximumLineCount` comes from a hidden full-length copy, because the visible text's own `implicitHeight` shrinks once it is elided.
+  * At most 10 audio and 10 subtitle language chips, then "+N". The TMDB line and the cast are limited to 2 lines.
+  * The middle part is clipped as a last resort (e.g. font 160 % on a 720p screen). The poster is also bounded by the window height.
 
 ### 7.10 TMDB matching and the 6-month rule
 * **Normalisation:** lower case, `ä/ö/ü/ß` → `ae/oe/ue/ss` (so the folder "Kraehen" matches "Krähen"), accents removed, `&` → "and", punctuation → space. "Avatar - Fire and Ash" equals "Avatar: Fire and Ash".
 * **Similarity:** 1 − Levenshtein distance / longer length, against the TMDB title and the original title (the better one counts).
 * **Qualifies if** similarity ≥ 0.8 **and**, when the file's year is known, the release year is within ±1. A remake with the same title is therefore never chosen for the original. Score = 0.8 × similarity + year bonus (0.2 exact, 0.1 ±1); ties go to the earlier (more relevant) TMDB result.
-* **Display:** a matched file shows the TMDB title and year (preferred language); sorting, A–Z and search use them.
+* **Display:** a matched file shows the TMDB title and year (preferred language); sorting, A–Z and search use them. A matched episode shows the TMDB show name, the TMDB episode title (if TMDB has one), the show poster/backdrop and the episode plot (else the show plot); its search key adds show names, genres, creators and cast.
+* **TV ids** are a separate id space at TMDB: shows are stored in `tmdb/tv/` and `covers/tv/` and referenced by `tmdbShow`, so a show and a movie with the same number never mix (test `showAndMovieWithTheSameId`).
 * **Cache age** (TMDB terms: at most 6 months): refreshed automatically after **150 days**, and **not shown at all after 180 days** (`TmdbCache::isExpired`). Titles, posters and texts then fall back to the file's own data until the refresh succeeds.
 
 ### 7.11 Moved files and duplicates (`DuplicateDetector`)
@@ -390,7 +423,7 @@ Every `AppConfig` setter saves immediately and only when the value changed. Feat
 
 ### 8.4 `library.json`
 ```json
-{ "version": 1, "files": [ {
+{ "version": 2, "files": [ {
   "id": "5c0e…", "vol": "ser:3E0E3469", "path": "Users/…/Movies/German/7 Days (2010)/7 Days.mkv",
   "size": 4660000000, "mtime": "2025-11-02T18:04:11.532Z", "type": "movie", "title": "7 Days", "year": 2010,
   "dur": 6660000, "br": 5600000, "mi": true, "added": "…", "scanned": "…",
@@ -400,7 +433,7 @@ Every `AppConfig` setter saves immediately and only when the value changed. Feat
   "subs":  [ { "lang": "de", "fmt": "UTF-8", "title": "", "def": false, "forced": true } ],
   "tmdb": 12345, "plays": 2, "played": "2026-10-18T19:36:05.120Z" } ] }
 ```
-Keys are short because the file holds one object per video. Dates carry **milliseconds**, because the scanner compares the stored mtime exactly. `type` is `movie` in v1 (series later). `tmdb` is set from M4 on. `plays`/`played` (play count, last played) are written once a movie has been played and survive rescans and moves. `tmdbManual: true` marks a "Fix match" choice; `tmdbChecked` (date) records an automatic attempt, also when nothing was found.
+Keys are short because the file holds one object per video. Dates carry **milliseconds**, because the scanner compares the stored mtime exactly. `type` is `movie` or `episode` (format version 2, M6). Episodes add `show`, `showYear`, `s` (season, 0 = Specials), `e` (episode, omitted if unknown), `e2` (last episode of a multi-episode file), `epTitle` and, once matched, `tmdbShow` (TMDB TV id; never mixed with the movie id `tmdb`). `typeManual: true` marks a kind chosen by the user. `title`/`year` hold the show for episodes. `tmdb` is set from M4 on. `plays`/`played` (play count, last played) are written once a movie has been played and survive rescans and moves. `tmdbManual: true` marks a "Fix match" choice; `tmdbChecked` (date) records an automatic attempt, also when nothing was found.
 
 ### 8.5 TMDB cache (`tmdb/`, `covers/`) and config
 ```json
@@ -410,7 +443,18 @@ Keys are short because the file holds one object per video. Dates carry **millis
   "posterPath": "/p1001de.jpg", "backdropPath": "/b1001.jpg", "language": "de-DE",
   "fetchedAt": "2026-10-18T20:54:09.639Z" }
 ```
-Posters are stored as `covers/<id>.jpg` and backdrops as `covers/<id>_backdrop.jpg`, so they are also shown while offline. Config section `tmdb`: `{ "enabled", "apiKey", "language": "de-DE", "fallbackLanguage": "en-US", "region": "CH", "posterSize": "w500", "backdrops": true, "backdropSize": "w1280", "cast": true, "autoMatch": true }`.
+Posters are stored as `covers/<id>.jpg` and backdrops as `covers/<id>_backdrop.jpg`, so they are also shown while offline.
+
+TV shows (M6) use the subfolders `tmdb/tv/<id>.json` and `covers/tv/<id>.jpg` / `<id>_backdrop.jpg` (the movie cache reads `tmdb/*.json` non-recursively, and the backup takes `tmdb/` and `covers/` with all subfolders):
+```json
+{ "id": 70523, "name": "Dark", "originalName": "Dark", "overview": "…", "tagline": "", "firstAirDate": "2017-12-01",
+  "genres": ["Krimi", "Drama"], "creators": ["Baran bo Odar"], "voteAverage": 8.4, "voteCount": 7000, "cast": […],
+  "posterPath": "/dark.jpg", "backdropPath": "/darkbd.jpg",
+  "seasons": [ { "number": 1, "name": "Staffel 1",
+                 "episodes": [ { "number": 1, "name": "Geheimnisse", "overview": "…", "airDate": "2017-12-01", "runtime": 51 } ] } ],
+  "language": "de-DE", "fetchedAt": "…" }
+```
+Only the seasons the user has are stored. The same 150/180-day rule applies to the whole show (`TmdbShowCache`). Config section `tmdb`: `{ "enabled", "apiKey", "language": "de-DE", "fallbackLanguage": "en-US", "region": "CH", "posterSize": "w500", "backdrops": true, "backdropSize": "w1280", "cast": true, "autoMatch": true }`.
 
 ### 8.3 `volumes.json`
 ```json
@@ -447,9 +491,9 @@ A volume record is dropped when its last scan folder is removed.
 * **Theme.** The Topaz "Technical Monolith" dark theme: surfaces separated by tone, not borders; violet primary, teal secondary, orange tertiary. Fonts: Manrope (headlines), Inter (body), JetBrains Mono (paths, numbers), all bundled.
 * **Top bar.** Logo, centered mode switch (Library / Media Center), About, settings and full-screen buttons. In full screen it also has minimize and close, because there is no window frame.
 * **Library mode.** Three resizable columns: scan folders | library | details.
-  * *Left:* scan folders (status dot, drive name, path, free space, "N movies · size", rescan/rename/remove on hover) and the library totals card.
-  * *Middle:* toolbar (search, filter chips, "N of M", view mode, **Scan all**), the scan progress bar (only while scanning), and the table. Offline rows are dimmed. Click a header to sort; drag a header edge to resize.
-  * *Right:* details of the selected file. For offline files the location reads "On 'Black WD 4TB' (offline) in /Films/2023".
+  * *Left:* scan folders (status dot, drive name, path, free space, "N movies · M episodes · size", rescan/rename/remove on hover) and the library totals card (movies, episodes, online, offline, total size).
+  * *Middle:* toolbar (**Movies | Series** switch, search, filter chips, "N of M", view mode, **Scan all**), the scan progress bar (only while scanning), and the table. Offline rows are dimmed. Click a header to sort; drag the line between two headers to move it (the left column grows, the right one shrinks, both stop at their minimum). The columns always fit the table. Series mode is always the table (the poster wall for series is Media Center): columns Show, Ep. (`S01E02` + ✓ when watched), Episode title, then quality … drive; the switch is saved as `library.mediaType`.
+  * *Right:* details of the selected file. For offline files the location reads "On 'Black WD 4TB' (offline) in /Films/2023". Episodes show "S01E02 · Episode title" under the show and a **Mark watched / unwatched** button.
   * **View modes:** the table is the only view in M2. The poster grid follows in M4 (needs covers) and the card list in version 2. Both are shown as disabled buttons, and the setting `library.viewMode` already exists.
 * **Media Center mode.** Mouse only, larger type.
   * Header "Ready to play" with the count, quality chips and sort buttons.
@@ -457,6 +501,9 @@ A volume record is dropped when its last scan folder is removed.
   * An A–Z strip on the right.
   * A click on a card opens the detail overlay: big title, year, length, size, badges, audio and subtitle languages, a large **Play** button, and the play count.
   * Close the overlay with ✕, a click outside, or the right mouse button.
+  * The Play button is always visible inside the overlay. A long plot is shortened with "…", and long language lists end in "+N".
+  * **Movies | Series** switch next to the heading (saved as `mediacenter.mediaType`). Series shows one poster per show with "N unwatched" or ✓; the quality chips are hidden, sorting and the A–Z strip apply to shows. Each wall keeps its own scroll position.
+  * A click on a show opens the show overlay: title, year, seasons/episodes/unwatched, a big **Continue: S02E05** button (**Play S01E01** if nothing is watched yet; "All episodes watched." or "The next episode is on a drive that is not connected." otherwise), season tabs (starting at the season of the next episode), **Mark season watched/unwatched**, and the episode list (label, title, length, ✓ toggle, Play; offline episodes dimmed and not playable). The list scrolls inside the panel (mouse wheel or drag); instead of a scrollbar, soft fades at its top/bottom edge show that there is more.
 * **Feedback.** A toast at the bottom for confirmations and errors. Modal dialogs are used only for real decisions (remove folder, rename drive).
 * **Settings.** General (display, start mode, font size, data folder with *Open folder*, *Reset all settings…*), Scan & MediaInfo, Player, TMDB, Backup & Restore. *Reset* keeps window placement, panel sizes and the TMDB key.
 * **Shortcuts.** F1 About, F11 full screen, Ctrl+1 / Ctrl+2 mode, Ctrl+, settings, Ctrl+F search, F5 scan all, ↑/↓/PgUp/PgDn/Home/End in the table, Enter / double-click = play (M3).
@@ -490,15 +537,17 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | `tst_volumeregistry` | Add rules (duplicate, nested, absorb), prune, rename survives remount, JSON round trip, probe online/offline |
 | `tst_appconfig` | Defaults, immediate persistence, separate layout sets, font-scale clamping, unknown sections survive, reset keeps window/layout/TMDB key |
 | `tst_backuparchive` | Round trip of all parts, restore of chosen parts only, covers folders replaced (not merged), cancel leaves no file, empty data folder, non-backup / missing files rejected |
-| `tst_titleparser` | "Title (Year)" folders (real names from the test machine), release-style file names, fallbacks |
+| `tst_titleparser` | "Title (Year)" folders (real names from the test machine), release-style file names, fallbacks; episodes: season folders, SxxEyy/NxNN, multi-episode, scene names, Staffel/Specials, non-episodes (resolution, `e01` alone, `Show - 05`), `applyTo` incl. a forced kind |
+| `tst_librarystore` | Episode fields round trip, movies omit them, version 1 → 2 migration (episodes recognised, wrong movie match cleared, play state kept, manual movie match pinned), version 2 not re-parsed |
+| `tst_seriesgrouper` | Grouping by title/year and by TMDB id, yearless episodes, episode order (Specials last), show id propagation, "next up" edge cases |
 | `tst_badgeclassifier` | Resolution classes incl. scope formats, codec/HDR/DV mapping, channel layouts, language normalisation |
 | `tst_searchquery` | Every token kind, language names/codes, quoted text, drive name, online/offline |
-| `tst_duplicatedetector` | Moved keeps id/tmdbId/addedAt, bitrate mismatch is not a move, duplicate groups, `library.json` round trip |
+| `tst_duplicatedetector` | Moved keeps id/tmdbId/tmdbShowId/addedAt, bitrate mismatch is not a move, duplicate groups, `library.json` round trip |
 | `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression) |
 | `tst_mediainforeader` | Loads the shipped `MediaInfo.dll` (copied into the build dir), version, missing file. With `MATRYOSHKA_TEST_MKV=<file>` it also reads a real MKV |
 | `tst_playerprofile` | Exact MPC-HC and mpv command lines (defaults, all switches, `/close` only with `/play`, clamping, monitor), extra-argument splitting, settings round trip, play count persistence |
-| `tst_tmdbmatcher` | Normalisation (umlauts, punctuation, accents, &), remakes decided by year, ±1 year, rejection of similar-but-different titles, original title, cache round trip and refresh/expiry ages |
-| `tst_tmdbservice` | Whole pipeline against a fake TMDB (`QTcpServer`): German title + English fallback plot, German poster preferred, textless backdrop, director/cast, files sharing one fetch, cache hit without request, not found after 2 searches, invalid key stops everything, 429 retry, key check, error texts without the key |
+| `tst_tmdbmatcher` | Normalisation (umlauts, punctuation, accents, &), remakes decided by year, ±1 year, rejection of similar-but-different titles, original title, cache round trip and refresh/expiry ages, TV search results (name / original_name / first_air_date) |
+| `tst_tmdbservice` | Whole pipeline against a fake TMDB (`QTcpServer`): German title + English fallback plot, German poster preferred, textless backdrop, director/cast, files sharing one fetch, cache hit without request, not found after 2 searches, invalid key stops everything, 429 retry, key check, error texts without the key; TV: one search per show for all its files, seasons fetched, placeholder episode name filled from the fallback language, unknown season stored empty, cache reload, show and movie with the same id kept apart, fresh show needs no request, show not found |
 | `tst_mpvipc` | `MpvIpcWatcher` against a fake mpv (`QLocalServer`): sends `observe_property vo-configured`, reports only on `true` and only once, retries until the channel exists; IPC argument only for mpv, the user's own wins |
 
 ### 12.3 Icon
@@ -532,7 +581,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | AD-7 | Core library free of QML, exposed via `QML_FOREIGN` | Unit-testable without a GUI |
 | AD-8 | Volume probing on the thread pool, single flight | Dead network shares can block for 20+ s |
 | AD-9 | mpv as the Linux player | MPC-HC is Windows-only; mpv has equivalent switches (decision 2026-10-18) |
-| AD-10 | Movies only in v1 | Scope; series support listed in `docs/ROADMAP.md` (decision 2026-10-18) |
+| AD-10 | Movies only in v1 → series in M6 | Deferred on 2026-10-18; added in M6 (2026-10-22). The library stays a flat list of files: shows are derived (`SeriesGrouper`), so search, filters, duplicates and selection by file id keep working |
 | AD-11 | Bundled fonts (SIL OFL) | Consistent look independent of installed fonts (Topaz never bundled them) |
 | AD-12 | MediaInfoLib loaded at run time via `QLibrary`; official DLL 26.10 shipped (`third_party/mediainfo`), MPC-HC's copy as dev fallback | No SDK/import library at build time; the app degrades gracefully (files indexed without media info) if it is missing |
 | AD-13 | Only the needed MediaInfo fields via `MediaInfo_Get`, parse speed configurable (default "normal") | Performance: about 0.1–0.4 s per file on a local SSD |
@@ -568,7 +617,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | App exit while a network probe hangs | The exit waits for the thread pool | Accepted. The scanner thread is leaked rather than blocking or crashing |
 | MediaInfo read hanging on a dead network share | Scan stalls until the OS times out; cancel takes effect after the current chunk | Network threads limited (default 2); cancel checked per chunk |
 | `library.json` grows with the library (about 1.7 KB per file, 116 files ≈ 200 KB) | Slower load/save for very large libraries (50k files ≈ 85 MB) | Compact JSON, background save; `ILibraryStore` allows SQLite later |
-| Episodes (S01E01) appear as movies | Titles like "Desperate Housewives S01E01" in v1 | By design (movies only); series support in `docs/ROADMAP.md` |
+| Wrong kind detected | A movie inside a "Season 01" folder, or a documentary with "S01E01" in its name | Fix Match with a kind (M6 step C) pins it (`typeManual`) |
 | MPC-HC single instance | Without "new window", a second movie is handed to the running MPC-HC and its process exits at once; MatryoshkaV2 then stays minimized | Restore only after a run of ≥ 5 s; the option "Always open a new player window" (`/new`) avoids it |
 | TMDB matching misses unusual folder names | Wrong or missing posters | Year rule + "Fix match"; manual matches are kept |
 | Large libraries: first match run needs many requests (≈ 3–5 per movie) | Takes minutes for thousands of movies | Runs in the background with progress and Stop; ≤ 4 parallel requests and 429 handling keep within TMDB's limits |
@@ -590,3 +639,5 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.4.1 | 2026-10-19 | Minimize while playing no longer activates MatryoshkaV2 (`SW_SHOWMINNOACTIVE`), and MPC-HC is brought to the foreground afterwards, so a full-screen MPC-HC no longer drops to the taskbar |
 | 0.4.2 | 2026-10-19 | Library selection stays in sync with the details pane while searching/filtering: rows are marked by file id instead of the ListView's current index (which shifted during batched filter changes), one selection owner for table and grid, first match is selected when the selection is filtered out |
 | 0.5 | 2026-10-19 | M5 Finish: backup/restore (one ZIP, four selectable parts, restore applied at restart), About dialog with developers and TMDB notice, Settings › General data folder + reset, Settings › Backup & Restore, Windows portable ZIP + Inno Setup installer, Linux package built/tested/verified in Docker; `networkId` normalises `\` on Linux; tests made OS-neutral |
+| 0.5.1 | 2026-10-22 | Media Center detail overlay: Play always stays inside the panel (only the middle part shrinks: plot shortened to the space left, max. 10 language chips + "+N", 2-line title/TMDB line/cast, clipped as a last resort; poster bounded by the window height). Clicks, hover and wheel no longer pass through the overlay to the poster wall |
+| 0.6 | 2026-10-22 | M6 TV series, step A: episode detection (`TitleParser::parseEpisode`/`applyTo`), episode fields in `library.json` (format version 2, version 1 migrated on load), `SeriesGrouper`, Movies / Series switch in Library mode (Show / Ep. / Episode title columns, show → season → episode order), Mark watched / unwatched, movie/episode counts in folder rows and totals, `SegmentedControl` component; episodes are no longer TMDB-matched as movies and stay out of the Media Center movie wall. Library table column resizing reworked (splitter model, columns always fit; before, the column right of the handle changed and columns could fall off the right edge). Step B: Media Center Movies / Series switch, show wall (`SeriesModel`, `SeriesFilterProxy`, `SeriesCard`), show overlay with Continue, season tabs, Mark season watched and per-episode watched toggle + Play (`MediaCenterSeriesDetail`); `BigChip` moved to `components/`. Step C: TMDB TV (`TmdbShowCache` in `tmdb/tv/` + `covers/tv/`, `tmdbservice_tv.cpp`: one search per show, show details, one request per owned season, placeholder episode names and plots from the fallback language, new seasons completed after scans), show name/episode titles/posters/plots in Library and Media Center, Fix match with Movie / Series (whole show; switching the kind pins it), Not on TMDB for a show; Media Center episode list without scrollbar (edge fades); details button row wraps |

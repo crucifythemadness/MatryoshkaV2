@@ -3,17 +3,25 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Media Center mode: everything is operable with the mouse alone. Shows only
-// movies whose drive is online (the proxy has onlineOnly set). Quality chips,
-// sort buttons and an A-Z strip replace typing; a click opens the details
-// with a large Play button.
+// what is on an online drive (both proxies have onlineOnly set). The Movies /
+// Series switch picks the poster wall; quality chips (movies), sort buttons
+// and an A-Z strip replace typing; a click opens the details with a large
+// Play (movie) or Continue (show) button.
 Rectangle {
     id: root
 
     property LibraryModel library
-    property LibraryFilterProxy proxy        // onlineOnly: true
+    property LibraryFilterProxy proxy        // movies, onlineOnly: true
+    property SeriesModel series
+    property SeriesFilterProxy seriesProxy   // shows, onlineOnly: true
     property AppConfig appConfig
 
     signal playRequested(string fileId)
+
+    // Set once from config; the switch assigns it (and saves it).
+    property string mediaType: appConfig.sectionValue("mediacenter", "mediaType")
+    readonly property bool seriesMode: mediaType === "episode"
+    readonly property var activeProxy: seriesMode ? seriesProxy : proxy
 
     readonly property var sortOptions: [
         { key: "title", label: qsTr("A–Z"), ascending: true },
@@ -22,39 +30,32 @@ Rectangle {
         { key: "played", label: qsTr("Last played"), ascending: false }
     ]
 
-    function setSort(option) {
-        proxy.sortKey = option.key
-        proxy.sortAscending = option.ascending
+    function setSort(option) {   // both walls share the sort order
+        for (const p of [proxy, seriesProxy]) {
+            p.sortKey = option.key
+            p.sortAscending = option.ascending
+        }
         appConfig.setSectionValue("mediacenter", "sortKey", option.key)
         appConfig.setSectionValue("mediacenter", "sortAscending", option.ascending)
     }
 
+    function setMediaType(kind) {
+        mediaType = kind
+        appConfig.setSectionValue("mediacenter", "mediaType", kind)
+    }
+
     color: Theme.surfaceContainerLowest
 
-    // Large, mouse-friendly toggle used for filters and sorting.
-    component BigChip: AbstractButton {
-        id: chip
-        property bool active: false
-        hoverEnabled: true
-        focusPolicy: Qt.NoFocus
-        implicitHeight: Theme.fs(44)
-        leftPadding: Theme.sp5
-        rightPadding: Theme.sp5
-        background: Rectangle {
-            radius: height / 2
-            color: chip.active ? Theme.primaryContainer : chip.hovered ? Theme.p10 : Theme.surfaceContainer
-            border.width: 1
-            border.color: chip.active ? Theme.primaryContainer : Theme.outlineVariant
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-        }
-        contentItem: Text {
-            text: chip.text
-            font.family: Theme.fontFamilyBody
-            font.pixelSize: Theme.fs(16)
-            font.weight: Font.DemiBold
-            color: chip.active ? Theme.fgPrimaryContainer : Theme.fgSurface
-            verticalAlignment: Text.AlignVCenter
-        }
+    // The poster wall layout shared by movies and shows.
+    component PosterWall: GridView {
+        readonly property int columns: Math.max(3, Math.floor(width / Theme.fs(230)))
+        cellWidth: Math.floor(width / columns)
+        cellHeight: Math.round((cellWidth - 2 * Theme.sp3) * 1.5 + 2 * Theme.sp3 + Theme.fs(28))
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        cacheBuffer: cellHeight * 2
+        reuseItems: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: Theme.fs(14) }
     }
 
     ColumnLayout {
@@ -75,16 +76,28 @@ Rectangle {
                     color: Theme.fgSurface
                 }
                 Text {
-                    text: qsTr("%n movie(s) on connected drives", "", root.proxy.count)
+                    text: root.seriesMode ? qsTr("%n show(s) on connected drives", "", root.seriesProxy.count)
+                                          : qsTr("%n movie(s) on connected drives", "", root.proxy.count)
                     font.family: Theme.fontFamilyBody
                     font.pixelSize: Theme.fs(16)
                     color: Theme.fgSurfaceVariant
                 }
             }
 
+            SegmentedControl {
+                Layout.leftMargin: Theme.sp4
+                segmentHeight: Theme.fs(44)
+                fontSize: Theme.fs(16)
+                value: root.mediaType
+                model: [{ label: qsTr("Movies"), value: "movie", icon: "mediacenter" },
+                        { label: qsTr("Series"), value: "episode", icon: "library" }]
+                onActivated: (kind) => root.setMediaType(kind)
+            }
+
             Item { Layout.fillWidth: true }
 
             Row {
+                visible: !root.seriesMode
                 spacing: Theme.sp2
                 Repeater {
                     model: [{ label: qsTr("All"), value: "" }, { label: "4K", value: "4K" },
@@ -104,7 +117,12 @@ Rectangle {
                 }
             }
 
-            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: Theme.fs(36); color: Theme.outlineVariant }
+            Rectangle {
+                visible: !root.seriesMode
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: Theme.fs(36)
+                color: Theme.outlineVariant
+            }
 
             Row {
                 spacing: Theme.sp2
@@ -113,7 +131,7 @@ Rectangle {
                     BigChip {
                         required property var modelData
                         text: modelData.label
-                        active: root.proxy.sortKey === modelData.key
+                        active: root.activeProxy.sortKey === modelData.key
                         onClicked: root.setSort(modelData)
                     }
                 }
@@ -125,32 +143,42 @@ Rectangle {
             Layout.fillHeight: true
             spacing: Theme.sp3
 
-            GridView {
-                id: grid
+            // Two walls, each keeps its own scroll position.
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                model: root.proxy
-                readonly property int columns: Math.max(3, Math.floor(width / Theme.fs(230)))
-                cellWidth: Math.floor(width / columns)
-                cellHeight: Math.round((cellWidth - 2 * Theme.sp3) * 1.5 + 2 * Theme.sp3 + Theme.fs(28))
-                boundsBehavior: Flickable.StopAtBounds
-                cacheBuffer: cellHeight * 2
-                reuseItems: true
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: Theme.fs(14) }
 
-                delegate: MovieCard {
-                    width: grid.cellWidth
-                    height: grid.cellHeight
-                    onClicked: detail.openFor(fileId)
+                PosterWall {
+                    id: movieWall
+                    anchors.fill: parent
+                    visible: !root.seriesMode
+                    model: root.proxy
+                    delegate: MovieCard {
+                        width: movieWall.cellWidth
+                        height: movieWall.cellHeight
+                        onClicked: detail.openFor(fileId)
+                    }
+                }
+                PosterWall {
+                    id: showWall
+                    anchors.fill: parent
+                    visible: root.seriesMode
+                    model: root.seriesProxy
+                    delegate: SeriesCard {
+                        width: showWall.cellWidth
+                        height: showWall.cellHeight
+                        onClicked: seriesDetail.openFor(showKey)
+                    }
                 }
             }
 
             AlphabetStrip {
                 Layout.fillHeight: true
                 Layout.preferredWidth: Theme.fs(44)
-                proxy: root.proxy
-                available: root.library.revision >= 0 ? root.library.initials(true) : []
+                proxy: root.activeProxy
+                available: root.seriesMode
+                           ? (root.series.revision >= 0 ? root.series.initials(true) : [])
+                           : (root.library.revision >= 0 ? root.library.initials(true, "movie") : [])
             }
         }
     }
@@ -158,19 +186,28 @@ Rectangle {
     EmptyState {
         anchors.centerIn: parent
         width: Math.min(parent.width - 2 * Theme.sp8, Theme.fs(560))
-        visible: root.proxy.count === 0
+        visible: root.activeProxy.count === 0
         iconName: "mediacenter"
-        title: root.library.onlineCount === 0 ? qsTr("No movies on connected drives")
-                                              : qsTr("No movies match")
-        text: root.library.onlineCount === 0
-              ? qsTr("Connect a drive with movies, or add and scan folders in Library mode.")
-              : qsTr("Choose \"All\" or another letter to see more movies.")
+        readonly property bool filtered: root.activeProxy.initial !== ""
+                                         || (!root.seriesMode && (root.proxy.resolutions.length > 0 || root.proxy.hdrOnly))
+        title: filtered ? (root.seriesMode ? qsTr("No shows match") : qsTr("No movies match"))
+                        : (root.seriesMode ? qsTr("No series on connected drives") : qsTr("No movies on connected drives"))
+        text: filtered ? qsTr("Choose \"All\" or another letter to see more.")
+                       : qsTr("Connect a drive, or add and scan folders in Library mode.")
     }
 
     MediaCenterDetail {
         id: detail
         anchors.fill: parent
         library: root.library
+        onPlayRequested: (fileId) => root.playRequested(fileId)
+    }
+
+    MediaCenterSeriesDetail {
+        id: seriesDetail
+        anchors.fill: parent
+        library: root.library
+        series: root.series
         onPlayRequested: (fileId) => root.playRequested(fileId)
     }
 }

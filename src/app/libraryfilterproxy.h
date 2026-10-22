@@ -20,6 +20,8 @@ class LibraryFilterProxy : public QSortFilterProxyModel
     Q_PROPERTY(bool hdrOnly READ hdrOnly WRITE setHdrOnly NOTIFY filterChanged)
     Q_PROPERTY(bool onlineOnly READ onlineOnly WRITE setOnlineOnly NOTIFY filterChanged)
     Q_PROPERTY(bool duplicatesOnly READ duplicatesOnly WRITE setDuplicatesOnly NOTIFY filterChanged)
+    // "movie" | "episode" | "" (both) - the Movies / Series switch.
+    Q_PROPERTY(QString mediaType READ mediaType WRITE setMediaType NOTIFY filterChanged)
     // First letter of the title ("A".."Z", "#" = digits/other, "" = all) - A-Z strip.
     Q_PROPERTY(QString initial READ initial WRITE setInitial NOTIFY filterChanged)
     Q_PROPERTY(QString sortKey READ sortKey WRITE setSortKey NOTIFY sortChanged)
@@ -44,11 +46,14 @@ public:
     void setOnlineOnly(bool value);
     bool duplicatesOnly() const { return m_duplicatesOnly; }
     void setDuplicatesOnly(bool value);
+    QString mediaType() const { return m_mediaType; }
+    void setMediaType(const QString &value);
     QString initial() const { return m_initial; }
     void setInitial(const QString &value);
     static QString initialOf(const QString &title);   // "A".."Z" or "#"
 
     // "title" | "year" | "resolution" | "codec" | "duration" | "size" | "drive" | "added" | "played"
+    // | "episode" | "episodeTitle". Episodes of one show always follow season/episode order.
     QString sortKey() const { return m_sortKey; }
     void setSortKey(const QString &key);
     bool sortAscending() const { return m_sortAscending; }
@@ -73,6 +78,7 @@ private:
     void refilter();
     void resort();
     int compareRows(int a, int b) const;
+    static int episodeOrder(const MediaFile &a, const MediaFile &b);   // 0 unless both are episodes
 
     LibraryModel *m_library = nullptr;
     QString m_queryText;
@@ -82,6 +88,7 @@ private:
     bool m_hdrOnly = false;
     bool m_onlineOnly = false;
     bool m_duplicatesOnly = false;
+    QString m_mediaType;
     QString m_initial;
     QString m_sortKey = QStringLiteral("title");
     bool m_sortAscending = true;

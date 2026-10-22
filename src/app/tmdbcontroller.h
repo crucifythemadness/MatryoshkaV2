@@ -37,12 +37,15 @@ public:
     int done() const { return m_service.done(); }
     int total() const { return m_service.total(); }
 
-    Q_INVOKABLE void matchMissing();                  // files never tried
-    Q_INVOKABLE void matchAllAgain();                 // every automatically matched file
+    Q_INVOKABLE void matchMissing();                  // files/shows never tried (+ new seasons)
+    Q_INVOKABLE void matchAllAgain();                 // every automatically matched file/show
     Q_INVOKABLE void refreshAll();                    // re-fetch data and posters
-    Q_INVOKABLE void fixMatch(const QString &fileId, int tmdbId);
-    Q_INVOKABLE void clearMatch(const QString &fileId); // "not on TMDB": no automatic matching
-    Q_INVOKABLE void search(const QString &query, int year);   // -> searchFinished
+    // kind "movie" or "tv". For an episode, "tv" applies to the whole show; choosing
+    // the other kind also changes the file's kind (the parser guessed wrong).
+    Q_INVOKABLE void fixMatch(const QString &fileId, int tmdbId, const QString &kind = QStringLiteral("movie"));
+    Q_INVOKABLE void clearMatch(const QString &fileId); // "not on TMDB" (episodes: the whole show)
+    Q_INVOKABLE void search(const QString &query, int year,
+                            const QString &kind = QStringLiteral("movie"));   // -> searchFinished
     Q_INVOKABLE void verifyKey();                               // -> keyVerified
     Q_INVOKABLE void cancel();
     Q_INVOKABLE QString imageUrl(const QString &path, const QString &size) const;
@@ -57,11 +60,15 @@ signals:
 
 private:
     void applySettings();
+    void connectShowSignals();
     void onMatched(const QString &fileId, int tmdbId);
     void onBatchProgress();
     void startUp();
+    void fixShowMatch(const QString &fileId, int tvId);
+    QHash<int, QList<int>> showsToRefresh() const;   // stale or missing seasons, in use
 
     TmdbCache m_cache;
+    TmdbShowCache m_showCache;
     TmdbService m_service;
     TmdbSettings m_settings;
     QPointer<AppConfig> m_config;

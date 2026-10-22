@@ -96,6 +96,54 @@ QString MediaFile::folderName() const
     return relativePath.section(QLatin1Char('/'), -2, -2);
 }
 
+QString MediaFile::grandParentFolderName() const
+{
+    return relativePath.count(QLatin1Char('/')) >= 2 ? relativePath.section(QLatin1Char('/'), -3, -3)
+                                                      : QString();
+}
+
+QString MediaFile::episodeLabel() const
+{
+    if (!isEpisode())
+        return {};
+    QString label = QStringLiteral("S%1").arg(season, 2, 10, QLatin1Char('0'));
+    if (episode > 0)
+        label += QStringLiteral("E%1").arg(episode, 2, 10, QLatin1Char('0'));
+    if (episodeEnd > episode)
+        label += QStringLiteral("-E%1").arg(episodeEnd, 2, 10, QLatin1Char('0'));
+    return label;
+}
+
+void MediaFile::copyUserStateFrom(const MediaFile &old)
+{
+    id = old.id;
+    addedAt = old.addedAt;
+    tmdbId = old.tmdbId;
+    tmdbShowId = old.tmdbShowId;
+    tmdbManual = old.tmdbManual;
+    tmdbCheckedAt = old.tmdbCheckedAt;
+    lastPlayedAt = old.lastPlayedAt;
+    playCount = old.playCount;
+    if (old.mediaTypeManual) {
+        mediaTypeManual = true;
+        mediaType = old.mediaType;
+    }
+}
+
+void MediaFile::insertEpisodeFields(QJsonObject &o) const
+{
+    o.insert("show", showTitle);
+    if (showYear > 0)
+        o.insert("showYear", showYear);
+    o.insert("s", season);
+    if (episode > 0)
+        o.insert("e", episode);
+    if (episodeEnd > 0)
+        o.insert("e2", episodeEnd);
+    if (!episodeTitle.isEmpty())
+        o.insert("epTitle", episodeTitle);
+}
+
 QJsonObject MediaFile::toJson() const
 {
     QJsonObject o{{"id", id}, {"vol", volumeId}, {"path", relativePath},
@@ -109,8 +157,14 @@ QJsonObject MediaFile::toJson() const
         o.insert("audio", audioToJson(audio));
         o.insert("subs", subtitlesToJson(subtitles));
     }
+    if (isEpisode())
+        insertEpisodeFields(o);
+    if (mediaTypeManual)
+        o.insert("typeManual", true);
     if (tmdbId > 0)
         o.insert("tmdb", tmdbId);
+    if (tmdbShowId > 0)
+        o.insert("tmdbShow", tmdbShowId);
     if (tmdbManual)
         o.insert("tmdbManual", true);
     if (tmdbCheckedAt.isValid())
@@ -141,7 +195,15 @@ MediaFile MediaFile::fromJson(const QJsonObject &o)
     f.subtitles = subtitlesFromJson(o.value("subs").toArray());
     f.addedAt = dateFromJson(o.value("added"));
     f.scannedAt = dateFromJson(o.value("scanned"));
+    f.mediaTypeManual = o.value("typeManual").toBool();
+    f.showTitle = o.value("show").toString();
+    f.showYear = o.value("showYear").toInt();
+    f.season = o.value("s").toInt();
+    f.episode = o.value("e").toInt();
+    f.episodeEnd = o.value("e2").toInt();
+    f.episodeTitle = o.value("epTitle").toString();
     f.tmdbId = o.value("tmdb").toInt();
+    f.tmdbShowId = o.value("tmdbShow").toInt();
     f.tmdbManual = o.value("tmdbManual").toBool();
     f.tmdbCheckedAt = dateFromJson(o.value("tmdbChecked"));
     f.playCount = o.value("plays").toInt();

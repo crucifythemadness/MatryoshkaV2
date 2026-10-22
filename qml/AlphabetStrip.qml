@@ -6,7 +6,7 @@ import QtQuick
 Rectangle {
     id: root
 
-    property LibraryFilterProxy proxy
+    property var proxy   // LibraryFilterProxy or SeriesFilterProxy: anything with `initial`
     property var available: []
 
     readonly property var letters: ["★"].concat("#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))

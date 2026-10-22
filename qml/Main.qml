@@ -37,6 +37,7 @@ ApplicationWindow {
         library: libraryModel
         sortKey: appConfig.sectionValue("library", "sortKey")
         sortAscending: appConfig.sectionValue("library", "sortAscending")
+        mediaType: appConfig.sectionValue("library", "mediaType")   // Movies / Series switch
     }
     ScanController {
         id: scanController
@@ -52,9 +53,23 @@ ApplicationWindow {
         onMessage: (text, isError) => toast.show(text, isError)
     }
     // Media Center has its own filters/sorting: only playable (online) movies.
+    // Series are shown per show (SeriesModel), never as single episodes.
     LibraryFilterProxy {
         id: mediaCenterProxy
         library: libraryModel
+        onlineOnly: true
+        mediaType: "movie"
+        sortKey: appConfig.sectionValue("mediacenter", "sortKey")
+        sortAscending: appConfig.sectionValue("mediacenter", "sortAscending")
+    }
+    // Media Center series wall: the episodes grouped into shows.
+    SeriesModel {
+        id: seriesModel
+        library: libraryModel
+    }
+    SeriesFilterProxy {
+        id: mediaCenterSeriesProxy
+        series: seriesModel
         onlineOnly: true
         sortKey: appConfig.sectionValue("mediacenter", "sortKey")
         sortAscending: appConfig.sectionValue("mediacenter", "sortAscending")
@@ -245,6 +260,8 @@ ApplicationWindow {
             MediaCenterView {
                 library: libraryModel
                 proxy: mediaCenterProxy
+                series: seriesModel
+                seriesProxy: mediaCenterSeriesProxy
                 appConfig: appConfig
                 onPlayRequested: (fileId) => root.playFile(fileId)
             }

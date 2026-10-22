@@ -6,6 +6,7 @@
 #include "languages.h"
 #include "libraryfilterproxy.h"
 #include "paths.h"
+#include "seriesgrouper.h"
 #include "volumeid.h"
 
 #include <QDir>
@@ -21,6 +22,8 @@ LibraryModel::LibraryModel(QObject *parent)
     m_saveTimer.setInterval(1000);
     connect(&m_saveTimer, &QTimer::timeout, this, &LibraryModel::saveNow);
     rebuild(m_store.load());
+    if (m_store.migratedOnLastLoad())
+        scheduleSave();   // write the upgraded format once
 }
 
 LibraryModel::~LibraryModel()
@@ -45,7 +48,9 @@ QHash<int, QByteArray> LibraryModel::roleNames() const
             {OnlineRole, "online"}, {PathRole, "path"}, {FileNameRole, "fileName"},
             {DuplicateRole, "duplicateGroup"}, {HasMediaInfoRole, "hasMediaInfo"},
             {PlayCountRole, "playCount"}, {LastPlayedRole, "lastPlayed"},
-            {PosterRole, "posterUrl"}, {TmdbIdRole, "tmdbId"}};
+            {PosterRole, "posterUrl"}, {TmdbIdRole, "tmdbId"}, {MediaTypeRole, "mediaType"},
+            {SeasonRole, "season"}, {EpisodeRole, "episode"}, {EpisodeLabelRole, "episodeLabel"},
+            {EpisodeTitleRole, "episodeTitle"}};
 }
 
 QVariant LibraryModel::data(const QModelIndex &index, int role) const
@@ -74,6 +79,11 @@ QVariant LibraryModel::data(const QModelIndex &index, int role) const
     case LastPlayedRole: return e.file.lastPlayedAt.toLocalTime();
     case PosterRole: return posterUrl(e.file);
     case TmdbIdRole: return e.file.tmdbId;
+    case MediaTypeRole: return e.file.mediaType;
+    case SeasonRole: return e.file.season;
+    case EpisodeRole: return e.file.episode;
+    case EpisodeLabelRole: return e.episodeLabel;
+    case EpisodeTitleRole: return e.episodeTitle;
     default: return {};
     }
 }
@@ -106,7 +116,9 @@ QList<MediaFile> LibraryModel::files() const
 
 void LibraryModel::setFiles(const QList<MediaFile> &files)
 {
-    rebuild(files);
+    QList<MediaFile> list = files;
+    SeriesGrouper::propagateShowIds(list);   // new episodes join their matched show
+    rebuild(list);
     scheduleSave();
     emit filesReplaced();
 }
@@ -149,9 +161,11 @@ void LibraryModel::updateStats()
     m_onlineCount = int(std::count(m_online.cbegin(), m_online.cend(), true));
     m_totalBytes = 0;
     m_duplicateCount = 0;
+    m_episodeCount = 0;
     for (const LibraryEntry &e : std::as_const(m_entries)) {
         m_totalBytes += e.file.sizeBytes;
         m_duplicateCount += e.duplicateGroup > 0 ? 1 : 0;
+        m_episodeCount += e.file.isEpisode() ? 1 : 0;
     }
     ++m_revision;
     emit statsChanged();
@@ -201,12 +215,34 @@ void LibraryModel::markPlayed(const QString &id)
     scheduleSave();
 }
 
-QStringList LibraryModel::initials(bool onlineOnly) const
+void LibraryModel::setWatched(const QStringList &ids, bool watched)
+{
+    bool changed = false;
+    for (const QString &id : ids) {
+        const int row = m_rowById.value(id, -1);
+        if (row < 0 || (m_entries.at(row).file.playCount > 0) == watched)
+            continue;
+        MediaFile &f = m_entries[row].file;
+        f.playCount = watched ? 1 : 0;
+        f.lastPlayedAt = watched ? QDateTime::currentDateTimeUtc() : QDateTime();
+        emit dataChanged(index(row), index(row), {PlayCountRole, LastPlayedRole});
+        changed = true;
+    }
+    if (!changed)
+        return;
+    ++m_revision;
+    emit statsChanged();
+    scheduleSave();
+}
+
+QStringList LibraryModel::initials(bool onlineOnly, const QString &mediaType) const
 {
     QSet<QString> set;
-    for (int i = 0; i < m_entries.size(); ++i)
-        if (!onlineOnly || m_online.value(i))
-            set.insert(LibraryFilterProxy::initialOf(m_entries.at(i).displayTitle));
+    for (int i = 0; i < m_entries.size(); ++i) {
+        const LibraryEntry &e = m_entries.at(i);
+        if ((!onlineOnly || m_online.value(i)) && (mediaType.isEmpty() || e.file.mediaType == mediaType))
+            set.insert(LibraryFilterProxy::initialOf(e.displayTitle));
+    }
     return QStringList(set.cbegin(), set.cend());
 }
 
@@ -239,14 +275,16 @@ QString LibraryModel::absolutePath(const MediaFile &file) const
 QVariantMap LibraryModel::folderStats(const QString &volumeId, const QString &relativePath) const
 {
     int count = 0;
+    int episodes = 0;
     qint64 bytes = 0;
     for (const LibraryEntry &e : m_entries) {
         if (e.file.volumeId == volumeId && VolumeId::isInside(relativePath, e.file.relativePath)) {
             ++count;
+            episodes += e.file.isEpisode() ? 1 : 0;
             bytes += e.file.sizeBytes;
         }
     }
-    return {{"count", count}, {"bytes", double(bytes)}};
+    return {{"count", count}, {"movies", count - episodes}, {"episodes", episodes}, {"bytes", double(bytes)}};
 }
 
 // ── TMDB ─────────────────────────────────────────────────────────────────
@@ -259,7 +297,7 @@ void LibraryModel::setTmdbCache(const TmdbCache *cache)
 
 std::optional<TmdbMovie> LibraryModel::movieFor(const MediaFile &file) const
 {
-    if (!m_tmdb || file.tmdbId <= 0)
+    if (!m_tmdb || file.tmdbId <= 0 || file.isEpisode())
         return std::nullopt;
     std::optional<TmdbMovie> movie = m_tmdb->movie(file.tmdbId);
     if (movie && TmdbCache::isExpired(*movie)) // TMDB terms: never show data older than 6 months
@@ -270,7 +308,8 @@ std::optional<TmdbMovie> LibraryModel::movieFor(const MediaFile &file) const
 LibraryEntry LibraryModel::makeEntry(const MediaFile &file) const
 {
     const std::optional<TmdbMovie> movie = movieFor(file);
-    return LibraryEntry::from(file, volumeName(file.volumeId), movie ? &*movie : nullptr);
+    const std::optional<TmdbShow> show = showFor(file);
+    return LibraryEntry::from(file, volumeName(file.volumeId), movie ? &*movie : nullptr, show ? &*show : nullptr);
 }
 
 void LibraryModel::updateEntry(int row)
@@ -286,7 +325,7 @@ QList<TmdbMatchRequest> LibraryModel::tmdbCandidates(bool includeChecked) const
     QList<TmdbMatchRequest> requests;
     for (const LibraryEntry &e : m_entries) {
         const MediaFile &f = e.file;
-        if (f.tmdbManual || f.title.isEmpty())
+        if (f.isEpisode() || f.tmdbManual || f.title.isEmpty())   // shows are matched per show
             continue;
         if (includeChecked || (f.tmdbId == 0 && !f.tmdbCheckedAt.isValid()))
             requests.append({f.id, f.title, f.year});
@@ -347,6 +386,8 @@ void LibraryModel::refreshTmdb(int tmdbId)
 
 QString LibraryModel::posterUrl(const MediaFile &file) const
 {
+    if (file.isEpisode())
+        return showPosterUrl(file.tmdbShowId);
     if (!movieFor(file))
         return QString();
     const QString path = m_tmdb->posterFile(file.tmdbId);
@@ -355,6 +396,8 @@ QString LibraryModel::posterUrl(const MediaFile &file) const
 
 QString LibraryModel::backdropUrl(const MediaFile &file) const
 {
+    if (file.isEpisode())
+        return showBackdropUrl(file.tmdbShowId);
     if (!movieFor(file))
         return QString();
     const QString path = m_tmdb->backdropFile(file.tmdbId);

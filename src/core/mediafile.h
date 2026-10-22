@@ -51,9 +51,17 @@ struct MediaFile
     QString relativePath;           // '/' separators, below the volume root
     qint64 sizeBytes = 0;
     QDateTime modified;             // UTC
-    QString mediaType = QStringLiteral("movie"); // "series" later (docs/ROADMAP.md)
-    QString title;
+    QString mediaType = QStringLiteral("movie"); // "movie" or "episode" (TitleParser::applyTo)
+    bool mediaTypeManual = false;   // kind chosen via "Fix match": the parser keeps it
+    QString title;                  // movie title; for episodes the show title
     int year = 0;
+    // Episodes only (see TitleParser::parseEpisode).
+    QString showTitle;
+    int showYear = 0;
+    int season = 0;                 // 0 = Specials
+    int episode = 0;                // 0 = unknown (season folder without a number in the name)
+    int episodeEnd = 0;             // last episode of a multi-episode file (S01E01E02 -> 2)
+    QString episodeTitle;           // from the file name
     qint64 durationMs = 0;
     qint64 overallBitRate = 0;
     VideoInfo video;
@@ -65,12 +73,22 @@ struct MediaFile
     QDateTime lastPlayedAt;         // set when MatryoshkaV2 starts the player
     int playCount = 0;
     int tmdbId = 0;                 // TMDB movie, 0 = none
+    int tmdbShowId = 0;             // TMDB TV show (own id space, never mixed with tmdbId)
     bool tmdbManual = false;        // chosen via "Fix match": never re-matched automatically
     QDateTime tmdbCheckedAt;        // last automatic match attempt (also when nothing was found)
 
+    bool isEpisode() const { return mediaType == QLatin1String("episode"); }
+    QString episodeLabel() const;   // "S01E02", "S01E01-E02", "S01" (episode unknown)
     QString fileName() const;       // last path component
     QString folderName() const;     // parent folder name ("" at the volume root)
+    QString grandParentFolderName() const;
+    // Carries what the user (or TMDB) attached to a file over to its re-read or
+    // moved copy: id, history, matches and a forced kind.
+    void copyUserStateFrom(const MediaFile &old);
 
     QJsonObject toJson() const;
     static MediaFile fromJson(const QJsonObject &json);
+
+private:
+    void insertEpisodeFields(QJsonObject &o) const;
 };

@@ -26,13 +26,18 @@ Rectangle {
     component ViewModeButton: IconButton {
         property string mode
         property string label
-        readonly property bool active: root.appConfig.revision >= 0
+        property string disabledHint: qsTr("coming later")
+        readonly property bool active: root.appConfig.revision >= 0 && !root.seriesMode
                                        && root.appConfig.sectionValue("library", "viewMode") === mode
         buttonSize: Theme.fs(30)
-        iconColor: active ? Theme.primary : Theme.fgSurfaceVariant
-        tooltip: enabled ? label : label + " – " + qsTr("coming later")
+        iconColor: active || (root.seriesMode && mode === "table") ? Theme.primary : Theme.fgSurfaceVariant
+        tooltip: enabled ? label : label + " – " + disabledHint
         onClicked: root.appConfig.setSectionValue("library", "viewMode", mode)
     }
+
+    readonly property bool seriesMode: proxy.mediaType === "episode"
+    // Count of the current kind; the filter text shows "x of y" within it.
+    readonly property int kindCount: seriesMode ? library.episodeCount : library.movieCount
 
     ColumnLayout {
         id: content
@@ -45,6 +50,16 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.sp3
+
+            SegmentedControl {
+                segmentHeight: Theme.controlHeight - 4
+                value: root.proxy.mediaType
+                model: [{ label: qsTr("Movies"), value: "movie" }, { label: qsTr("Series"), value: "episode" }]
+                onActivated: (kind) => {
+                    root.proxy.mediaType = kind
+                    root.appConfig.setSectionValue("library", "mediaType", kind)
+                }
+            }
 
             ThemedTextField {
                 id: searchField
@@ -70,9 +85,10 @@ Rectangle {
             }
 
             Text {
-                text: root.proxy.count === root.library.totalCount
-                      ? qsTr("%n movie(s)", "", root.library.totalCount)
-                      : qsTr("%1 of %2").arg(root.proxy.count).arg(root.library.totalCount)
+                text: root.proxy.count !== root.kindCount
+                      ? qsTr("%1 of %2").arg(root.proxy.count).arg(root.kindCount)
+                      : root.seriesMode ? qsTr("%n episode(s)", "", root.kindCount)
+                                        : qsTr("%n movie(s)", "", root.kindCount)
                 font.family: Theme.fontFamilyMono
                 font.pixelSize: Theme.monoMd
                 color: Theme.fgSurfaceVariant
@@ -83,7 +99,11 @@ Rectangle {
             Row {
                 spacing: 2
                 ViewModeButton { mode: "table"; label: qsTr("Table"); iconName: "library" }
-                ViewModeButton { mode: "grid"; label: qsTr("Poster grid"); iconName: "mediacenter" }
+                ViewModeButton {
+                    mode: "grid"; label: qsTr("Poster grid"); iconName: "mediacenter"
+                    enabled: !root.seriesMode
+                    disabledHint: qsTr("series are shown as a table; posters are in Media Center")
+                }
                 ViewModeButton { mode: "cards"; label: qsTr("Card list"); iconName: "folder"; enabled: false }
             }
 

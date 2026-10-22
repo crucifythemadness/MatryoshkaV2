@@ -14,8 +14,11 @@ Item {
     property ScanController scanner
     property TmdbController tmdb
     property AppConfig appConfig
-    // "table" | "grid" ("cards" follows in version 2, see docs/ROADMAP.md)
-    readonly property string viewMode: appConfig.revision >= 0 ? appConfig.sectionValue("library", "viewMode") : "table"
+    // "table" | "grid" ("cards" follows in version 2, see docs/ROADMAP.md).
+    // Series are always a table: their poster wall is the Media Center.
+    readonly property bool seriesMode: proxy.mediaType === "episode"
+    readonly property string viewMode: seriesMode ? "table"
+        : appConfig.revision >= 0 ? appConfig.sectionValue("library", "viewMode") : "table"
     property bool fullscreenLayout: false
     property string selectedId
 
@@ -146,8 +149,14 @@ Item {
                     width: Math.min(parent.width - 2 * Theme.sp8, Theme.fs(520))
                     visible: root.library.totalCount > 0 && root.proxy.count === 0
                     iconName: "search"
-                    title: qsTr("No movies match")
-                    text: qsTr("Try fewer search words or turn off some filters.")
+                    readonly property bool noneOfKind: root.seriesMode ? root.library.episodeCount === 0
+                                                                       : root.library.movieCount === 0
+                    title: noneOfKind ? (root.seriesMode ? qsTr("No series yet") : qsTr("No movies yet"))
+                                      : (root.seriesMode ? qsTr("No episodes match") : qsTr("No movies match"))
+                    text: !noneOfKind ? qsTr("Try fewer search words or turn off some filters.")
+                          : root.seriesMode
+                            ? qsTr("Episodes are recognised by \"S01E02\" or \"1x02\" in the file name, or by a \"Season 01\" folder.")
+                            : qsTr("Everything in your scan folders was recognised as series episodes.")
                 }
             }
         }

@@ -3,9 +3,11 @@ import QtQuick.Controls
 
 // The library as a sortable table (view mode "table").
 // * Click a header to sort, click again to reverse.
-// * Drag the left edge of a column header to resize it. Widths are saved per
-//   layout set (windowed / full screen) when the drag ends. "Title" takes the
-//   remaining width, so there is never a horizontal scrollbar.
+// * Drag the line between two column headers to move it: the column on the
+//   left grows, the one on the right shrinks (splitter model), nothing else
+//   moves. Widths are saved per layout set (windowed / full screen) when the
+//   drag ends. "Title" takes the remaining width, and the other columns shrink
+//   to fit if needed, so there is never a horizontal scrollbar.
 // * The selection is kept by file id, so it survives sorting and filtering.
 //   The owner holds it; this view only asks for changes (selectRequested).
 Item {
@@ -20,10 +22,16 @@ Item {
     signal selectRequested(string fileId)
 
     readonly property int rowHeight: Theme.fs(40)
+    readonly property bool seriesMode: proxy.mediaType === "episode"
+    // Series: "Show" is sorted show -> season -> episode (LibraryFilterProxy).
     readonly property var columns: [
         { key: "online", title: "", sort: "", width: 32, min: 32, fixed: true },
-        { key: "title", title: qsTr("Title"), sort: "title", width: 0, min: 200 },
-        { key: "year", title: qsTr("Year"), sort: "year", width: 64, min: 52 },
+        { key: "title", title: seriesMode ? qsTr("Show") : qsTr("Title"), sort: "title", width: 0, min: 200 }
+    ].concat(seriesMode
+        ? [{ key: "episode", title: qsTr("Ep."), sort: "episode", width: 92, min: 70 },
+           { key: "episodeTitle", title: qsTr("Episode title"), sort: "episodeTitle", width: 200, min: 100 }]
+        : [{ key: "year", title: qsTr("Year"), sort: "year", width: 64, min: 52 }]
+    ).concat([
         { key: "resolution", title: qsTr("Quality"), sort: "resolution", width: 84, min: 64 },
         { key: "codec", title: qsTr("Codec"), sort: "codec", width: 112, min: 70 },
         { key: "audio", title: qsTr("Audio"), sort: "", width: 110, min: 60 },
@@ -31,8 +39,11 @@ Item {
         { key: "duration", title: qsTr("Length"), sort: "duration", width: 76, min: 60 },
         { key: "size", title: qsTr("Size"), sort: "size", width: 86, min: 64 },
         { key: "drive", title: qsTr("Drive"), sort: "drive", width: 150, min: 80 }
-    ]
-    property var widths: ({})
+    ])
+    property var widths: ({})          // stored (wanted) widths per column key
+    // What is actually drawn: `widths` shrunk to fit, plus the title's share.
+    readonly property var effectiveWidths: fitWidths(widths, list.width - Theme.sp4)
+    property var resize: null          // the boundary being dragged, see beginResize()
 
     function loadWidths() {
         const w = {}
@@ -42,19 +53,62 @@ Item {
         widths = w
     }
 
-    function widthOf(key) {
-        if (key !== "title")
-            return widths[key] || 0
-        let used = 0
-        for (const c of columns)
-            if (c.key !== "title") used += widths[c.key] || 0
-        return Math.max(Theme.fs(200), list.width - used - Theme.sp4)
+    // If the columns plus the title's minimum do not fit, each column gives up
+    // the same share of its slack above its minimum.
+    function fitWidths(stored, available) {
+        const w = {}
+        let sum = 0
+        let slack = 0
+        let titleMin = 0
+        for (const c of columns) {
+            if (c.key === "title") { titleMin = Theme.fs(c.min); continue }
+            w[c.key] = stored[c.key] || Theme.fs(c.width)
+            sum += w[c.key]
+            if (!c.fixed) slack += Math.max(0, w[c.key] - Theme.fs(c.min))
+        }
+        const excess = sum + titleMin - available
+        if (excess > 0 && slack > 0) {
+            const share = Math.min(1, excess / slack)
+            for (const c of columns)
+                if (c.key !== "title" && !c.fixed) {
+                    const cut = Math.max(0, w[c.key] - Theme.fs(c.min)) * share
+                    w[c.key] -= cut
+                    sum -= cut
+                }
+        }
+        w.title = Math.max(titleMin, available - sum)
+        return w
     }
 
-    function setWidth(key, w) {
+    function widthOf(key) {
+        return effectiveWidths[key] || 0
+    }
+
+    // Splitter model: the boundary right of column i moves, columns i and i+1
+    // trade width. The fitted layout is taken over first so nothing jumps.
+    function beginResize(i, x) {
+        widths = Object.assign({}, effectiveWidths)
+        resize = { left: columns[i], right: columns[i + 1], x0: x,
+                   startLeft: effectiveWidths[columns[i].key], startRight: effectiveWidths[columns[i + 1].key] }
+    }
+
+    function resizeTo(x) {
+        if (!resize) return
+        const total = resize.startLeft + resize.startRight
+        const left = Math.max(Theme.fs(resize.left.min),
+                              Math.min(total - Theme.fs(resize.right.min), resize.startLeft + x - resize.x0))
         const copy = Object.assign({}, widths)
-        copy[key] = w
+        if (resize.left.key !== "title")   // the title is whatever is left
+            copy[resize.left.key] = left
+        copy[resize.right.key] = total - left
         widths = copy
+    }
+
+    function endResize() {
+        resize = null
+        for (const c of columns)
+            if (!c.fixed && c.key !== "title")
+                appConfig.setLayoutValue(fullscreenLayout, "col." + c.key, Math.round(widths[c.key]))
     }
 
     function sortBy(key) {
@@ -86,6 +140,7 @@ Item {
     }
 
     onFullscreenLayoutChanged: loadWidths()
+    onColumnsChanged: loadWidths()
     onSelectedIdChanged: Qt.callLater(restoreSelection)
     Component.onCompleted: loadWidths()
 
@@ -118,7 +173,9 @@ Item {
     component HeaderCell: Item {
         id: cell
         required property var modelData
+        required property int index
         readonly property bool sorted: root.proxy.sortKey === modelData.sort && modelData.sort !== ""
+        z: root.columns.length - index   // the boundary handle reaches into the next cell
         width: root.widthOf(modelData.key)
         height: header.height
 
@@ -142,21 +199,17 @@ Item {
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: root.sortBy(cell.modelData.sort)
         }
-        MouseArea { // resize handle on the left edge
-            property real startX
-            property real startWidth
-            visible: !cell.modelData.fixed && cell.modelData.key !== "title"
-            x: -4
+        MouseArea { // resize handle on the boundary to the next column
+            visible: !cell.modelData.fixed && cell.index < root.columns.length - 1
+            x: parent.width - 4
+            z: 1
             width: 8
             height: parent.height
             cursorShape: Qt.SplitHCursor
-            onPressed: (mouse) => { startX = mapToItem(root, mouse.x, 0).x; startWidth = cell.width }
-            onPositionChanged: (mouse) => {
-                const dx = mapToItem(root, mouse.x, 0).x - startX
-                root.setWidth(cell.modelData.key, Math.max(Theme.fs(cell.modelData.min), startWidth - dx))
-            }
-            onReleased: root.appConfig.setLayoutValue(root.fullscreenLayout, "col." + cell.modelData.key,
-                                                      Math.round(root.widths[cell.modelData.key]))
+            onPressed: (mouse) => root.beginResize(cell.index, mapToItem(root, mouse.x, 0).x)
+            onPositionChanged: (mouse) => root.resizeTo(mapToItem(root, mouse.x, 0).x)
+            onReleased: root.endResize()
+            onCanceled: root.endResize()
             Rectangle { anchors.centerIn: parent; width: 1; height: parent.height * 0.5; color: Theme.outlineVariant }
         }
     }

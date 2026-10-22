@@ -31,14 +31,18 @@ QJsonObject TmdbSettings::toJson() const
 
 // ── TmdbService ──────────────────────────────────────────────────────────
 
-TmdbService::TmdbService(TmdbCache *cache, QObject *parent)
+TmdbService::TmdbService(TmdbCache *cache, TmdbShowCache *showCache, QObject *parent)
     : QObject(parent)
     , m_cache(cache)
+    , m_showCache(showCache)
 {
     auto finishedFile = [this](const QString &fileId) { m_inProgress.remove(fileId); };
     connect(this, &TmdbService::matched, this, finishedFile);
     connect(this, &TmdbService::notFound, this, finishedFile);
     connect(this, &TmdbService::matchFailed, this, finishedFile);
+    connect(this, &TmdbService::showMatched, this, &TmdbService::finishShowFiles);
+    connect(this, &TmdbService::showNotFound, this, &TmdbService::finishShowFiles);
+    connect(this, &TmdbService::showMatchFailed, this, &TmdbService::finishShowFiles);
 }
 
 void TmdbService::setSettings(const TmdbSettings &settings)
@@ -65,6 +69,7 @@ void TmdbService::cancelAll()
 {
     m_client.cancelAll();
     m_waiting.clear();
+    m_waitingShows.clear();
     m_inProgress.clear();
     m_total = m_done = 0;
     emit progressChanged();
@@ -109,12 +114,24 @@ void TmdbService::match(const QList<TmdbMatchRequest> &requests)
     }
 }
 
+QString TmdbService::searchText(const QString &title, int attempt)
+{
+    return attempt == 2 ? title.section(QRegularExpression(QStringLiteral("\\s[-–:]\\s|:\\s")), 0, 0) : title;
+}
+
+int TmdbService::followingAttempt(const QString &title, int year, int attempt)
+{
+    if (attempt == 0 && year > 0)
+        return 1;
+    const bool hasSubtitle = title.contains(QLatin1String(" - ")) || title.contains(QLatin1String(" – "))
+                             || title.contains(QLatin1Char(':'));
+    return attempt < 2 && hasSubtitle ? 2 : -1;
+}
+
 // Attempts: 0 = title + year, 1 = title only, 2 = part before " - " / ":".
 void TmdbService::searchFor(const TmdbMatchRequest &request, int attempt)
 {
-    QString query = request.title;
-    if (attempt == 2)
-        query = query.section(QRegularExpression(QStringLiteral("\\s[-–:]\\s|:\\s")), 0, 0);
+    const QString query = searchText(request.title, attempt);
     QUrlQuery q{{"query", query}, {"language", m_settings.language}, {"region", m_settings.region},
                 {"include_adult", "false"}};
     if (attempt != 1 && request.year > 0)
@@ -140,17 +157,11 @@ void TmdbService::searchFor(const TmdbMatchRequest &request, int attempt)
 
 bool TmdbService::nextAttempt(const TmdbMatchRequest &request, int attempt)
 {
-    if (attempt == 0 && request.year > 0) {
-        searchFor(request, 1);
-        return true;
-    }
-    const bool hasSubtitle = request.title.contains(QLatin1String(" - "))
-                             || request.title.contains(QLatin1String(" – ")) || request.title.contains(QLatin1Char(':'));
-    if (attempt < 2 && hasSubtitle) {
-        searchFor(request, 2);
-        return true;
-    }
-    return false;
+    const int next = followingAttempt(request.title, request.year, attempt);
+    if (next < 0)
+        return false;
+    searchFor(request, next);
+    return true;
 }
 
 void TmdbService::assign(const QString &fileId, int tmdbId)

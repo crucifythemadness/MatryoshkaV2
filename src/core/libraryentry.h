@@ -2,6 +2,7 @@
 
 #include "mediafile.h"
 #include "tmdbcache.h"
+#include "tmdbshowcache.h"
 
 #include <QStringList>
 
@@ -11,8 +12,10 @@
 struct LibraryEntry
 {
     MediaFile file;
-    QString displayTitle;         // TMDB title if matched, else the parsed title
+    QString displayTitle;         // TMDB title if matched, else the parsed title (episodes: the show)
     int displayYear = 0;
+    QString episodeLabel;         // episodes: "S01E02"
+    QString episodeTitle;
     QString resolution;           // BadgeClassifier labels: "4K", "HEVC", "HDR"
     QString codec;
     QString hdr;
@@ -21,7 +24,8 @@ struct LibraryEntry
     QString searchKey;            // lower case: titles, year, file/folder, drive, genres, people
     int duplicateGroup = 0;       // 0 = unique
 
-    // `movie`: the file's TMDB data if matched and not expired (6-month rule).
+    // `movie` / `show`: the file's TMDB data if matched and not expired
+    // (6-month rule). A movie is ignored for episodes, a show for movies.
     static LibraryEntry from(const MediaFile &file, const QString &volumeName,
-                             const TmdbMovie *movie = nullptr);
+                             const TmdbMovie *movie = nullptr, const TmdbShow *show = nullptr);
 };

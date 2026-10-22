@@ -42,9 +42,10 @@ Rectangle {
         rowSpacing: Theme.sp3
         columnSpacing: Theme.sp3
 
-        Stat { label: qsTr("Movies"); value: root.library.totalCount; valueColor: Theme.primary }
-        Stat { label: qsTr("Total size"); value: Theme.formatBytes(root.library.totalBytes) }
+        Stat { label: qsTr("Movies"); value: root.library.movieCount; valueColor: Theme.primary }
+        Stat { label: qsTr("Episodes"); value: root.library.episodeCount; valueColor: Theme.primary }
         Stat { label: qsTr("Online"); value: root.library.onlineCount; valueColor: Theme.online }
         Stat { label: qsTr("Offline"); value: root.library.offlineCount; valueColor: root.library.offlineCount > 0 ? Theme.offline : Theme.fgSurface }
+        Stat { label: qsTr("Total size"); value: Theme.formatBytes(root.library.totalBytes); Layout.columnSpan: 2 }
     }
 }

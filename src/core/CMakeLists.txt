@@ -14,15 +14,17 @@ qt_add_library(matryoshka_core STATIC
     libraryentry.h libraryentry.cpp
     searchquery.h searchquery.cpp
     duplicatedetector.h duplicatedetector.cpp
+    seriesgrouper.h seriesgrouper.cpp
     librarystore.h librarystore.cpp
     mediainforeader.h mediainforeader.cpp
     libraryscanner.h libraryscanner.cpp
     playerprofile.h playerprofile.cpp
     mpvipcwatcher.h mpvipcwatcher.cpp
     tmdbcache.h tmdbcache.cpp
+    tmdbshowcache.h tmdbshowcache.cpp
     tmdbmatcher.h tmdbmatcher.cpp
     tmdbclient.h tmdbclient.cpp
-    tmdbservice.h tmdbservice.cpp tmdbservice_fetch.cpp
+    tmdbservice.h tmdbservice.cpp tmdbservice_fetch.cpp tmdbservice_tv.cpp
     backuparchive.h backuparchive_p.h backuparchive.cpp backuprestore.cpp
     ${MATRYOSHKA_GENERATED_DIR}/buildinfo.cpp
 )

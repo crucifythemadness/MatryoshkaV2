@@ -1,6 +1,7 @@
 #include "libraryfilterproxy.h"
 
 #include "librarymodel.h"
+#include "seriesgrouper.h"
 
 namespace {
 int resolutionRank(const QString &badge)
@@ -82,6 +83,11 @@ void LibraryFilterProxy::setDuplicatesOnly(bool value)
     if (value != m_duplicatesOnly) { m_duplicatesOnly = value; refilter(); }
 }
 
+void LibraryFilterProxy::setMediaType(const QString &value)
+{
+    if (value != m_mediaType) { m_mediaType = value; refilter(); }
+}
+
 void LibraryFilterProxy::setInitial(const QString &value)
 {
     if (value != m_initial) { m_initial = value; refilter(); }
@@ -113,6 +119,8 @@ bool LibraryFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &) co
     if (!m_library)
         return false;
     const LibraryEntry &e = m_library->entry(sourceRow);
+    if (!m_mediaType.isEmpty() && e.file.mediaType != m_mediaType)
+        return false;
     const bool online = m_library->isOnline(sourceRow);
     if (m_onlineOnly && !online)
         return false;
@@ -164,18 +172,33 @@ int LibraryFilterProxy::compareRows(int a, int b) const
     if (m_sortKey == QLatin1String("drive"))
         return m_collator.compare(m_library->data(m_library->index(a), LibraryModel::VolumeNameRole).toString(),
                                   m_library->data(m_library->index(b), LibraryModel::VolumeNameRole).toString());
+    if (m_sortKey == QLatin1String("episode"))
+        return episodeOrder(fa, fb);
+    if (m_sortKey == QLatin1String("episodeTitle"))
+        return m_collator.compare(m_library->entry(a).episodeTitle, m_library->entry(b).episodeTitle);
     return 0;
+}
+
+int LibraryFilterProxy::episodeOrder(const MediaFile &a, const MediaFile &b)
+{
+    if (!a.isEpisode() || !b.isEpisode())
+        return 0;
+    return SeriesGrouper::lessEpisode(a, b) ? -1 : (SeriesGrouper::lessEpisode(b, a) ? 1 : 0);
 }
 
 bool LibraryFilterProxy::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
     if (!m_library)
         return false;
+    const LibraryEntry &a = m_library->entry(left.row());
+    const LibraryEntry &b = m_library->entry(right.row());
     int c = compareRows(left.row(), right.row());
-    if (c == 0) // title as tie-breaker (and the default key)
-        c = m_collator.compare(m_library->entry(left.row()).displayTitle, m_library->entry(right.row()).displayTitle);
+    if (c == 0) // title as tie-breaker (and the default key); episodes: show, then S/E
+        c = m_collator.compare(a.displayTitle, b.displayTitle);
     if (c == 0)
-        c = cmp(m_library->entry(left.row()).displayYear, m_library->entry(right.row()).displayYear);
+        c = cmp(a.displayYear, b.displayYear);
+    if (c == 0)
+        c = episodeOrder(a.file, b.file);
     return c < 0;
 }
 

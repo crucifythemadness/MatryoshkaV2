@@ -16,6 +16,7 @@ class TestLibraryScanner : public QObject
 private slots:
     void init();
     void discoversAndReads();
+    void recognisesEpisodes();
     void reusesUnchangedAndDetectsChanges();
     void unchangedAfterJsonRoundTrip();
     void detectsMovedFile();
@@ -92,6 +93,25 @@ void TestLibraryScanner::discoversAndReads()
     }
     titles.sort();
     QCOMPARE(titles, QStringList({"Dune", "Heat"}));
+}
+
+void TestLibraryScanner::recognisesEpisodes()
+{
+    write("Dark (2017)/Season 01/Dark - S01E02 - Lies.mkv", 100);
+    write("Heat (1995)/Heat.mkv", 200);
+    const ScanResult r = scan();
+    QCOMPARE(r.files.size(), 2);
+    for (const MediaFile &f : r.files) {
+        if (f.fileName() == "Heat.mkv") {
+            QVERIFY(!f.isEpisode());
+            continue;
+        }
+        QVERIFY(f.isEpisode());
+        QCOMPARE(f.title, QString("Dark"));
+        QCOMPARE(f.showYear, 2017);
+        QCOMPARE(f.episodeLabel(), QString("S01E02"));
+        QCOMPARE(f.episodeTitle, QString("Lies"));
+    }
 }
 
 void TestLibraryScanner::reusesUnchangedAndDetectsChanges()

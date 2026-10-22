@@ -9,8 +9,11 @@ QList<TmdbSearchResult> TmdbSearchResult::fromSearchJson(const QJsonArray &resul
     QList<TmdbSearchResult> list;
     for (const QJsonValue &v : results) {
         const QJsonObject o = v.toObject();
-        list.append({o.value("id").toInt(), o.value("title").toString(), o.value("original_title").toString(),
-                     o.value("release_date").toString(), o.value("overview").toString(),
+        // TV results (search/tv) name the same things differently.
+        const bool tv = !o.contains(QLatin1String("title")) && o.contains(QLatin1String("name"));
+        list.append({o.value("id").toInt(), o.value(tv ? "name" : "title").toString(),
+                     o.value(tv ? "original_name" : "original_title").toString(),
+                     o.value(tv ? "first_air_date" : "release_date").toString(), o.value("overview").toString(),
                      o.value("poster_path").toString(), o.value("popularity").toDouble()});
     }
     return list;

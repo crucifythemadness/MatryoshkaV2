@@ -70,6 +70,10 @@ ColumnLayout {
                 text: (root.details.directors || []).length > 0
                       ? qsTr("Director: %1").arg(root.details.directors.join(", ")) : ""
             }
+            Line { // TV shows
+                text: (root.details.creators || []).length > 0
+                      ? qsTr("Created by: %1").arg(root.details.creators.join(", ")) : ""
+            }
             Line {
                 text: root.details.originalTitle && root.details.originalTitle !== root.details.title
                       ? qsTr("Original title: %1").arg(root.details.originalTitle) : ""

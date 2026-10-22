@@ -152,11 +152,12 @@ QJsonObject AppConfig::defaultSection(const QString &name)
         {QStringLiteral("library"),
          QJsonObject{{"viewMode", "table"}, // "table" | "grid" (M4) | "cards" (version 2)
                      {"sortKey", "title"},
-                     {"sortAscending", true}}},
+                     {"sortAscending", true},
+                     {"mediaType", "movie"}}}, // "movie" | "episode": the Movies / Series switch
         {QStringLiteral("player"), PlayerSettings().toJson()},
         {QStringLiteral("tmdb"), TmdbSettings().toJson()},
         {QStringLiteral("mediacenter"),
-         QJsonObject{{"sortKey", "title"}, {"sortAscending", true}}},
+         QJsonObject{{"sortKey", "title"}, {"sortAscending", true}, {"mediaType", "movie"}}},
     };
     return defaults.value(name);
 }

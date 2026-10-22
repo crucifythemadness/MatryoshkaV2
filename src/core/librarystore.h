@@ -24,7 +24,12 @@ public:
     bool save(const QList<MediaFile> &files) override;   // atomic, compact JSON
 
     QString filePath() const { return m_filePath; }
+    // True if the last load() upgraded an older format; the caller saves once.
+    bool migratedOnLastLoad() const { return m_migrated; }
+
+    static void migrateFromV1(MediaFile &file);
 
 private:
     QString m_filePath;
+    bool m_migrated = false;
 };

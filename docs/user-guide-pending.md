@@ -99,3 +99,35 @@ User-visible changes collected per milestone. The user guide itself
 * **Packages (screenshots of the installer):**
   * Windows: `MatryoshkaV2-<version>-setup.exe` installs for the current user (no admin rights; "for all users" is offered), with a Start menu entry, an optional desktop icon and an uninstaller. Uninstalling keeps your data. `MatryoshkaV2-<version>-win64.zip` is the portable version (unzip, start `MatryoshkaV2.exe`).
   * Linux: `matryoshkav2-<version>-linux-x86_64.tar.gz` – unpack, run `./matryoshkav2`; `./install-desktop-entry.sh` adds a menu entry. Install mpv for playback. Needs glibc 2.39+ (Ubuntu 24.04, Mint 22, Debian 13, Fedora 40 or newer).
+
+## After M5 – fixes from day-to-day testing
+* **Media Center details:** the **Play** button is always visible inside the detail view, even on a Full HD screen with a large font size. A long plot is shortened with "…". More than 10 audio or subtitle languages end in a "+N" chip (all of them are listed in Library mode).
+* While the detail view is open, clicks no longer reach the posters behind it, so you can't open another movie by accident. The mouse wheel no longer scrolls the poster wall behind it either.
+
+## M6 – TV series
+* **Recognising episodes** happens automatically on every scan (and once for your existing library when you first start this version). A file is an episode if:
+  * its name contains `S01E02`, `s1e2`, `S01E01E02` (two episodes in one file) or `1x02`, or
+  * it lies in a season folder: `Season 01`, `Staffel 1`, `Saison 3` or `Specials`. There a number is enough: `05 - Der Fall.mkv`, `E05`, `Folge 5`.
+  * The show name comes from the folder above the season folder (`Dark (2017)/Season 01/…` → *Dark*, 2017), else from the file name before `S01E02`.
+  * The episode title is the text after `S01E02` (`Dark - S01E02 - Lies.mkv` → *Lies*).
+  * Everything else stays a movie. Episodes that were wrongly matched to a TMDB movie before are reset.
+* **Library mode:** the **Movies | Series** switch at the left of the toolbar.
+  * *Series* shows all episodes as a table with the columns Show, Ep. (`S01E02`, ✓ = watched) and Episode title. It is sorted by show, then season and episode. Search works as before, e.g. `dark s02e05`.
+  * The poster grid is for movies; series get their poster wall in Media Center.
+  * The details of an episode show "S01E02 · title" and a **Mark watched / unwatched** button.
+* Scan folders show "N movies · M episodes", and the totals card shows movies and episodes separately.
+* **Column widths** in the Library table: drag the line between two column headers. The column to its left gets wider, the one to its right narrower, and everything else stays put. The columns always fit the table, so none is cut off at the right edge.
+* **Media Center – series:** the **Movies | Series** switch next to "Ready to play" (remembered).
+  * *Series* shows one poster per show. The badge counts the unwatched episodes, or shows ✓ when all are watched. Sorting (A–Z, Newest, Year, Last played) and the A–Z strip work as for movies.
+  * Click a show to open it:
+    * **Continue: S02E05** plays the next unwatched episode (the one after the last watched, so a skipped episode comes up again later). Before the first episode it reads **Play S01E01**.
+    * Season tabs, and **Mark season watched / unwatched**.
+    * The episode list: click ✓ to mark one episode watched or unwatched, and **▶ Play** to play it. Episodes on drives that are not connected are dimmed. Long seasons scroll with the mouse wheel; a soft fade at the edge shows that there are more episodes.
+  * Close the show with ✕, a click outside, or the right mouse button.
+* **TMDB for series** (with TMDB switched on, like for movies):
+  * Each show is matched once, for all its episodes, by the show name and year from the folder (e.g. `Dark (2017)`).
+  * The show gets its poster, backdrop, plot, rating, genres and creators. Episodes get their TMDB titles and plots in your language, or in the fallback language where TMDB has none or only "Episode 3".
+  * Newly scanned seasons of a matched show are completed automatically.
+  * Library mode shows the TMDB show name and episode titles. The details of an episode show the show poster, rating, genres, "Created by", the episode plot and a **TMDB ↗** link.
+  * **Fix match…** for an episode searches TV shows and applies the choice to all episodes of that show. **Not on TMDB** marks the whole show.
+  * The **Movie | Series** switch in Fix match also corrects a wrong detection: choosing a show for a "movie" turns the file into an episode, and choosing a movie for an "episode" turns it into a movie. The choice is kept on every rescan.

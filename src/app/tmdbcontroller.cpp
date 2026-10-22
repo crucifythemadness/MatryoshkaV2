@@ -7,9 +7,11 @@
 TmdbController::TmdbController(QObject *parent)
     : QObject(parent)
     , m_cache(Paths::tmdbDir(), Paths::coversDir())
-    , m_service(&m_cache)
+    , m_showCache(Paths::tmdbDir() + QStringLiteral("/tv"), Paths::coversDir() + QStringLiteral("/tv"))
+    , m_service(&m_cache, &m_showCache)
 {
     m_cache.loadAll();
+    m_showCache.loadAll();
     // Development/test override (local fake TMDB); unset = the real TMDB.
     const QString apiBase = qEnvironmentVariable("MATRYOSHKA_TMDB_API_BASE");
     const QString imageBase = qEnvironmentVariable("MATRYOSHKA_TMDB_IMAGE_BASE");
@@ -34,6 +36,38 @@ TmdbController::TmdbController(QObject *parent)
             emit message(tr("The chosen TMDB movie could not be loaded: %1").arg(error), true);
     });
     connect(&m_service, &TmdbService::progressChanged, this, &TmdbController::onBatchProgress);
+    connectShowSignals();
+}
+
+// TV: results arrive per show, for all its files at once.
+void TmdbController::connectShowSignals()
+{
+    connect(&m_service, &TmdbService::showMatched, this, [this](const QStringList &fileIds, int tvId) {
+        if (m_library)
+            m_library->setTmdbShowMatch(fileIds, tvId, m_manualPending.remove(fileIds.value(0)));
+    });
+    connect(&m_service, &TmdbService::showNotFound, this, [this](const QStringList &fileIds) {
+        if (m_library)
+            m_library->markTmdbShowChecked(fileIds);
+    });
+    connect(&m_service, &TmdbService::showUpdated, this, [this](int tvId) {
+        if (m_library)
+            m_library->refreshTmdbShow(tvId);
+    });
+    connect(&m_service, &TmdbService::showMatchFailed, this, [this](const QStringList &fileIds, const QString &error) {
+        if (m_manualPending.remove(fileIds.value(0)))
+            emit message(tr("The chosen TMDB show could not be loaded: %1").arg(error), true);
+    });
+}
+
+QHash<int, QList<int>> TmdbController::showsToRefresh() const
+{
+    QHash<int, QList<int>> result = m_library->tmdbShowSeasons(true);   // seasons not cached yet
+    const QHash<int, QList<int>> inUse = m_library->tmdbShowSeasons(false);
+    for (const int id : m_showCache.idsNeedingRefresh())
+        if (inUse.contains(id))
+            result.insert(id, inUse.value(id));
+    return result;
 }
 
 void TmdbController::setAppConfig(AppConfig *config)
@@ -62,6 +96,7 @@ void TmdbController::setLibrary(LibraryModel *library)
     m_library = library;
     if (m_library) {
         m_library->setTmdbCache(&m_cache);
+        m_library->setTmdbShowCache(&m_showCache);
         // After every scan: match the new files (if enabled).
         connect(m_library, &LibraryModel::filesReplaced, this, [this]() {
             if (m_settings.usable() && m_settings.autoMatch)
@@ -96,6 +131,7 @@ void TmdbController::startUp()
         if (!m_settings.usable() || m_keyRejected)
             return;
         m_service.refresh(m_cache.idsNeedingRefresh());
+        m_service.refreshShows(showsToRefresh());
         if (m_settings.autoMatch)
             matchMissing();
     });
@@ -103,49 +139,89 @@ void TmdbController::startUp()
 
 // ── Actions ──────────────────────────────────────────────────────────────
 
+// Also completes matched shows with seasons that were scanned after the match.
 void TmdbController::matchMissing()
 {
-    if (m_library && m_settings.usable() && !m_keyRejected)
-        m_service.match(m_library->tmdbCandidates(false));
+    if (!m_library || !m_settings.usable() || m_keyRejected)
+        return;
+    m_service.match(m_library->tmdbCandidates(false));
+    m_service.matchShows(m_library->tmdbShowCandidates(false));
+    m_service.refreshShows(m_library->tmdbShowSeasons(true));
 }
 
 void TmdbController::matchAllAgain()
 {
-    if (m_library && m_settings.usable() && !m_keyRejected)
-        m_service.match(m_library->tmdbCandidates(true));
+    if (!m_library || !m_settings.usable() || m_keyRejected)
+        return;
+    m_service.match(m_library->tmdbCandidates(true));
+    m_service.matchShows(m_library->tmdbShowCandidates(true));
 }
 
 void TmdbController::refreshAll()
 {
-    if (m_library && m_settings.usable() && !m_keyRejected)
-        m_service.refresh(m_library->tmdbIdsInUse());
+    if (!m_library || !m_settings.usable() || m_keyRejected)
+        return;
+    m_service.refresh(m_library->tmdbIdsInUse());
+    m_service.refreshShows(m_library->tmdbShowSeasons(false));
 }
 
-void TmdbController::fixMatch(const QString &fileId, int tmdbId)
+void TmdbController::fixMatch(const QString &fileId, int tmdbId, const QString &kind)
 {
-    if (!m_settings.usable())
+    if (!m_settings.usable() || !m_library)
         return;
+    const bool isEpisode = m_library->details(fileId).value(QStringLiteral("isEpisode")).toBool();
+    if (kind == QLatin1String("tv")) {
+        if (!isEpisode)
+            m_library->setMediaType({fileId}, QStringLiteral("episode"));
+        fixShowMatch(fileId, tmdbId);
+        return;
+    }
+    if (isEpisode)
+        m_library->setMediaType({fileId}, QStringLiteral("movie"));
     m_manualPending.insert(fileId);
     ++m_batchManual;
     m_service.assign(fileId, tmdbId);
 }
 
+// The chosen show applies to every episode file of the file's show.
+void TmdbController::fixShowMatch(const QString &fileId, int tvId)
+{
+    const QStringList ids = m_library->showFileIds(fileId);
+    QList<int> seasons;
+    for (const QString &id : ids) {
+        const int season = m_library->details(id).value(QStringLiteral("season")).toInt();
+        if (!seasons.contains(season))
+            seasons.append(season);
+    }
+    m_manualPending.insert(ids.value(0));
+    ++m_batchManual;
+    m_service.assignShow(ids, tvId, seasons);
+}
+
 void TmdbController::clearMatch(const QString &fileId)
 {
-    if (m_library)
+    if (!m_library)
+        return;
+    if (m_library->details(fileId).value(QStringLiteral("isEpisode")).toBool())
+        m_library->setTmdbShowMatch(m_library->showFileIds(fileId), 0, true);
+    else
         m_library->setTmdbMatch(fileId, 0, true);
 }
 
-void TmdbController::search(const QString &query, int year)
+void TmdbController::search(const QString &query, int year, const QString &kind)
 {
-    m_service.search(query, year, [this](const QList<TmdbSearchResult> &results, const QString &error) {
+    auto finished = [this](const QList<TmdbSearchResult> &results, const QString &error) {
         QVariantList list;
         for (const TmdbSearchResult &r : results)
             list.append(QVariantMap{{"id", r.id}, {"title", r.title}, {"originalTitle", r.originalTitle},
                                     {"year", r.year()}, {"overview", r.overview},
                                     {"posterUrl", imageUrl(r.posterPath, QStringLiteral("w154"))}});
         emit searchFinished(list, error);
-    });
+    };
+    if (kind == QLatin1String("tv"))
+        m_service.searchTv(query, year, finished);
+    else
+        m_service.search(query, year, finished);
 }
 
 void TmdbController::verifyKey()
@@ -185,7 +261,7 @@ void TmdbController::onBatchProgress()
     }
     const int automatic = m_service.total() - m_batchManual;
     if (!m_summaryShown && automatic > 0)
-        emit message(tr("TMDB: %n movie(s) processed.", nullptr, automatic), false);
+        emit message(tr("TMDB: %n movie(s) or show(s) processed.", nullptr, automatic), false);
     m_summaryShown = true;
     m_batchManual = 0;
 }

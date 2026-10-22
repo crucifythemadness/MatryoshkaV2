@@ -69,7 +69,7 @@ Rectangle {
                 onRenameRequested: renameDialog.openFor(volumeId, userName, volumeLabel)
                 onRemoveRequested: {
                     removeDialog.row = index
-                    removeDialog.message = qsTr("Remove \"%1\" from the scan folders?\n\nIts movies are removed from the library. The files on the drive are not touched.").arg(path)
+                    removeDialog.message = qsTr("Remove \"%1\" from the scan folders?\n\nIts movies and episodes are removed from the library. The files on the drive are not touched.").arg(path)
                     removeDialog.open()
                 }
             }
@@ -80,7 +80,7 @@ Rectangle {
                 visible: list.count === 0
                 iconName: "folder"
                 title: qsTr("No folders yet")
-                text: qsTr("Click \"Add folder…\" and choose where your movies are.")
+                text: qsTr("Click \"Add folder…\" and choose where your movies and series are.")
             }
         }
 
@@ -93,10 +93,10 @@ Rectangle {
 
     FolderDialog {
         id: folderDialog
-        title: qsTr("Choose a folder with movies")
+        title: qsTr("Choose a folder with movies or series")
         onAccepted: {
             const error = root.model.addFolder(selectedFolder)
-            root.notify(error.length > 0 ? error : qsTr("Folder added – press \"Scan all\" to read its movies."),
+            root.notify(error.length > 0 ? error : qsTr("Folder added – press \"Scan all\" to read it."),
                         error.length > 0)
         }
     }

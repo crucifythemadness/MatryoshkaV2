@@ -57,8 +57,10 @@ qt_add_qml_module(matryoshkav2
         src/app/buildinfo.h src/app/buildinfo.cpp
         src/app/windowhelper.h src/app/windowhelper.cpp
         src/app/foldersmodel.h src/app/foldersmodel.cpp
-        src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp
+        src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp src/app/libraryshows.cpp
         src/app/libraryfilterproxy.h src/app/libraryfilterproxy.cpp
+        src/app/seriesmodel.h src/app/seriesmodel.cpp
+        src/app/seriesfilterproxy.h src/app/seriesfilterproxy.cpp
         src/app/scancontroller.h src/app/scancontroller.cpp
         src/app/mediainfostatus.h src/app/mediainfostatus.cpp
         src/app/playercontroller.h src/app/playercontroller.cpp
@@ -87,6 +89,8 @@ qt_add_qml_module(matryoshkav2
         qml/MovieCard.qml
         qml/AlphabetStrip.qml
         qml/MediaCenterDetail.qml
+        qml/MediaCenterSeriesDetail.qml
+        qml/SeriesCard.qml
         qml/LibraryGrid.qml
         qml/TmdbProgressLine.qml
         qml/TmdbInfo.qml
@@ -117,6 +121,8 @@ qt_add_qml_module(matryoshkav2
         qml/components/PosterPlaceholder.qml
         qml/components/PosterImage.qml
         qml/components/ProgressTrack.qml
+        qml/components/SegmentedControl.qml
+        qml/components/BigChip.qml
     RESOURCES
         resources/fonts/manrope.ttf
         resources/fonts/inter.ttf

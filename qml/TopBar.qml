@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 // App bar: logo, mode switch (Library / Media Center), global actions. In
@@ -19,43 +18,6 @@ Rectangle {
 
     implicitHeight: Theme.topBarHeight
     color: Theme.surfaceContainerLow
-
-    component ModeSegment: AbstractButton {
-        id: segment
-        property string modeName
-        property string iconName
-        readonly property bool active: root.mode === modeName
-
-        hoverEnabled: true
-        focusPolicy: Qt.NoFocus
-        implicitHeight: Theme.controlHeight
-        leftPadding: Theme.sp4
-        rightPadding: Theme.sp4
-        onClicked: root.modeSelected(modeName)
-
-        background: Rectangle {
-            radius: Theme.radiusMd
-            color: segment.active ? Theme.primaryContainer : segment.hovered ? Theme.p10 : "transparent"
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-        }
-        contentItem: Row {
-            spacing: Theme.sp2
-            SvgIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: segment.iconName
-                size: Theme.iconSize
-                color: segment.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: segment.text
-                font.family: Theme.fontFamilyBody
-                font.pixelSize: Theme.labelXl
-                font.weight: Font.DemiBold
-                color: segment.active ? Theme.fgPrimaryContainer : Theme.fgSurfaceVariant
-            }
-        }
-    }
 
     RowLayout {
         anchors.fill: parent
@@ -93,19 +55,12 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        Rectangle {
+        SegmentedControl {
             Layout.alignment: Qt.AlignVCenter
-            implicitWidth: segments.implicitWidth + 8
-            implicitHeight: segments.implicitHeight + 8
-            radius: Theme.radiusLg / 2 + 2
-            color: Theme.surfaceContainerLowest
-            Row {
-                id: segments
-                anchors.centerIn: parent
-                spacing: 4
-                ModeSegment { text: qsTr("Library"); modeName: "library"; iconName: "library" }
-                ModeSegment { text: qsTr("Media Center"); modeName: "mediacenter"; iconName: "mediacenter" }
-            }
+            value: root.mode
+            model: [{ label: qsTr("Library"), value: "library", icon: "library" },
+                    { label: qsTr("Media Center"), value: "mediacenter", icon: "mediacenter" }]
+            onActivated: (mode) => root.modeSelected(mode)
         }
 
         Item { Layout.fillWidth: true }

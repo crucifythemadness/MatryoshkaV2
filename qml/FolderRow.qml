@@ -94,7 +94,9 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.stats.count > 0
-                      ? qsTr("%n movie(s)", "", root.stats.count) + " · " + Theme.formatBytes(root.stats.bytes)
+                      ? [root.stats.movies > 0 ? qsTr("%n movie(s)", "", root.stats.movies) : "",
+                         root.stats.episodes > 0 ? qsTr("%n episode(s)", "", root.stats.episodes) : "",
+                         Theme.formatBytes(root.stats.bytes)].filter(s => s).join(" · ")
                       : qsTr("Not scanned yet")
                 font.family: Theme.fontFamilyBody
                 font.pixelSize: Theme.labelLg

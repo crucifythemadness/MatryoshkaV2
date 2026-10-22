@@ -62,8 +62,38 @@ private:
             return search(q.queryItemValue("query", QUrl::FullyDecoded), status, extra);
         if (url.path() == "/3/movie/10")
             return details10(q.queryItemValue("language"));
-        *status = 404;
+        // TV: show id 10 on purpose - the same number as the movie above.
+        if (url.path() == "/3/search/tv" && q.queryItemValue("query", QUrl::FullyDecoded) == "Dark")
+            return json({{"results", QJsonArray{QJsonObject{{"id", 10}, {"name", "Dark"}, {"original_name", "Dark"},
+                                                            {"first_air_date", "2017-12-01"}}}}});
+        if (url.path() == "/3/search/tv")
+            return json({{"results", QJsonArray{}}});
+        if (url.path() == "/3/tv/10")
+            return tv10(q.queryItemValue("language"));
+        if (url.path() == "/3/tv/10/season/1")
+            return season1(q.queryItemValue("language"));
+        *status = 404;   // e.g. season 2, unknown at TMDB
         return "{}";
+    }
+
+    QByteArray tv10(const QString &language)
+    {
+        if (language == "en-US")
+            return json({{"name", "Dark"}, {"overview", "English show plot"}});
+        QJsonObject images{{"posters", QJsonArray{QJsonObject{{"iso_639_1", "de"}, {"file_path", "/dark-de.jpg"}}}}};
+        return json({{"id", 10}, {"name", "Dark"}, {"original_name", "Dark"}, {"overview", "Deutscher Plot"},
+                     {"first_air_date", "2017-12-01"}, {"genres", QJsonArray{QJsonObject{{"name", "Drama"}}}},
+                     {"created_by", QJsonArray{QJsonObject{{"name", "Baran bo Odar"}}}},
+                     {"poster_path", "/dark.jpg"}, {"images", images}});
+    }
+
+    QByteArray season1(const QString &language)
+    {
+        const bool en = language == "en-US";
+        QJsonArray episodes{
+            QJsonObject{{"episode_number", 1}, {"name", en ? "Secrets" : "Geheimnisse"}, {"overview", "Plot 1"}},
+            QJsonObject{{"episode_number", 2}, {"name", en ? "Lies" : "Folge 2"}, {"overview", en ? "Plot 2" : ""}}};
+        return json({{"season_number", 1}, {"name", "Staffel 1"}, {"episodes", episodes}});
     }
 
     QByteArray search(const QString &query, int *status, QByteArray *extra)
@@ -111,12 +141,17 @@ private slots:
     void invalidKeyStopsEverything();
     void retriesAfter429();
     void verifyKey();
+    void showMatchesFetchesSeasons();
+    void showAndMovieWithTheSameId();
+    void freshShowNeedsNoRequest();
+    void showNotFound();
 
 private:
     TmdbSettings settings(const QString &key = "goodkey") const;
     std::unique_ptr<QTemporaryDir> m_dir;
     std::unique_ptr<FakeTmdb> m_fake;
     std::unique_ptr<TmdbCache> m_cache;
+    std::unique_ptr<TmdbShowCache> m_showCache;
     std::unique_ptr<TmdbService> m_service;
 };
 
@@ -134,7 +169,8 @@ void TestTmdbService::init()
     m_fake = std::make_unique<FakeTmdb>();
     QVERIFY(m_fake->start());
     m_cache = std::make_unique<TmdbCache>(m_dir->filePath("tmdb"), m_dir->filePath("covers"));
-    m_service = std::make_unique<TmdbService>(m_cache.get());
+    m_showCache = std::make_unique<TmdbShowCache>(m_dir->filePath("tmdb/tv"), m_dir->filePath("covers/tv"));
+    m_service = std::make_unique<TmdbService>(m_cache.get(), m_showCache.get());
     m_service->client().setBaseUrls(m_fake->apiBase(), m_fake->imageBase());
     m_service->setSettings(settings());
 }
@@ -236,6 +272,73 @@ void TestTmdbService::verifyKey()
     m_service->verifyKey([&](bool good, const QString &) { ok = good; done = true; });
     QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
     QVERIFY(!ok);
+}
+
+void TestTmdbService::showMatchesFetchesSeasons()
+{
+    QSignalSpy matched(m_service.get(), &TmdbService::showMatched);
+    m_service->matchShows({{{"e1", "e2"}, "Dark", 2017, {1, 2}}});
+    QVERIFY(matched.wait(5000));
+    QCOMPARE(matched.first().at(0).toStringList(), QStringList({"e1", "e2"}));   // one match for all files
+    QCOMPARE(matched.first().at(1).toInt(), 10);
+    QCOMPARE(m_fake->requests.filter("/3/search/tv").size(), 1);
+
+    const auto show = m_showCache->show(10);
+    QVERIFY(show.has_value());
+    QCOMPARE(show->overview, QStringLiteral("Deutscher Plot"));
+    QCOMPARE(show->creators, QStringList({"Baran bo Odar"}));
+    QVERIFY(show->episode(1, 1));
+    QCOMPARE(show->episode(1, 1)->name, QStringLiteral("Geheimnisse"));       // preferred language
+    QCOMPARE(show->episode(1, 2)->name, QStringLiteral("Lies"));              // "Folge 2" placeholder replaced
+    QCOMPARE(show->episode(1, 2)->overview, QStringLiteral("Plot 2"));
+    QVERIFY(show->seasons.value(2).episodes.isEmpty());                       // 404: stored empty, not failed
+    QFile poster(m_showCache->posterFile(10));
+    QVERIFY(poster.open(QIODevice::ReadOnly));
+    QCOMPARE(poster.readAll(), QByteArray("IMAGE:/t/p/w500/dark-de.jpg"));
+    QVERIFY(!m_service->busy());
+
+    // Reloaded from disk (tmdb/tv/10.json).
+    TmdbShowCache reloaded(m_dir->filePath("tmdb/tv"), m_dir->filePath("covers/tv"));
+    reloaded.loadAll();
+    QCOMPARE(reloaded.show(10)->episode(1, 2)->name, QStringLiteral("Lies"));
+}
+
+void TestTmdbService::showAndMovieWithTheSameId()
+{
+    QSignalSpy showMatched(m_service.get(), &TmdbService::showMatched);
+    QSignalSpy movieMatched(m_service.get(), &TmdbService::matched);
+    m_service->matchShows({{{"e1"}, "Dark", 2017, {1}}});
+    m_service->match({{"m1", "7 Days", 2010}});
+    QVERIFY(showMatched.wait(5000) || showMatched.count() == 1);
+    QTRY_COMPARE_WITH_TIMEOUT(movieMatched.count(), 1, 5000);
+
+    QCOMPARE(m_cache->movie(10)->title, QStringLiteral("7 Tage"));
+    QCOMPARE(m_showCache->show(10)->name, QStringLiteral("Dark"));
+    QVERIFY(m_cache->posterFile(10) != m_showCache->posterFile(10));
+    // The movie cache never picks up show files (they live in tv/).
+    TmdbCache movies(m_dir->filePath("tmdb"), m_dir->filePath("covers"));
+    movies.loadAll();
+    QCOMPARE(movies.movie(10)->title, QStringLiteral("7 Tage"));
+}
+
+void TestTmdbService::freshShowNeedsNoRequest()
+{
+    QSignalSpy matched(m_service.get(), &TmdbService::showMatched);
+    m_service->matchShows({{{"e1"}, "Dark", 2017, {1}}});
+    QVERIFY(matched.wait(5000));
+    m_fake->requests.clear();
+    m_service->assignShow({"e3"}, 10, {1});
+    QTRY_COMPARE_WITH_TIMEOUT(matched.count(), 2, 5000);
+    QVERIFY(m_fake->requests.filter("/3/tv/").isEmpty());
+}
+
+void TestTmdbService::showNotFound()
+{
+    QSignalSpy notFound(m_service.get(), &TmdbService::showNotFound);
+    m_service->matchShows({{{"x1", "x2"}, "Unknown Show", 2001, {1}}});
+    QVERIFY(notFound.wait(5000));
+    QCOMPARE(notFound.first().at(0).toStringList(), QStringList({"x1", "x2"}));
+    QCOMPARE(m_fake->requests.filter("/3/search/tv").size(), 2);   // with year, then without
 }
 
 QTEST_GUILESS_MAIN(TestTmdbService)

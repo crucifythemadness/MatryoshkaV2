@@ -19,6 +19,16 @@ ColumnLayout {
         font.weight: Font.ExtraBold
         color: Theme.fgSurface
     }
+    Text { // episodes: "S01E02 · Episode title" under the show
+        Layout.fillWidth: true
+        visible: root.details.isEpisode === true
+        text: [root.details.episodeLabel, root.details.episodeTitle].filter(s => s).join("  ·  ")
+        wrapMode: Text.WordWrap
+        font.family: Theme.fontFamilyHeadline
+        font.pixelSize: Theme.headlineSm
+        font.weight: Font.DemiBold
+        color: Theme.primary
+    }
     Text {
         visible: root.details.year > 0
         text: root.details.year || ""

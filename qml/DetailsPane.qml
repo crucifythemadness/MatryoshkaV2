@@ -70,8 +70,8 @@ Rectangle {
         width: parent.width - 2 * Theme.sp6
         visible: !root.hasFile
         iconName: "info"
-        title: qsTr("No movie selected")
-        text: qsTr("Select a movie to see its video, audio and subtitle details.")
+        title: qsTr("Nothing selected")
+        text: qsTr("Select a movie or episode to see its video, audio and subtitle details.")
     }
 
     Flickable {
@@ -90,7 +90,8 @@ Rectangle {
 
             DetailsHeader { details: root.d }
 
-            RowLayout {
+            Flow { // wraps when the pane is narrow (episodes have one button more)
+                Layout.fillWidth: true
                 Layout.topMargin: Theme.sp2
                 spacing: Theme.sp2
                 ThemedButton {
@@ -98,6 +99,11 @@ Rectangle {
                     text: "▶  " + qsTr("Play")
                     enabled: root.d.online === true
                     onClicked: root.playRequested(root.fileId)
+                }
+                ThemedButton {
+                    visible: root.d.isEpisode === true
+                    text: root.d.watched ? qsTr("Mark unwatched") : qsTr("Mark watched")
+                    onClicked: root.library.setWatched([root.fileId], !root.d.watched)
                 }
                 ThemedButton {
                     visible: root.tmdbUsable

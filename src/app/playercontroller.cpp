@@ -54,7 +54,7 @@ bool PlayerController::play(const QString &fileId, const QString &screenName)
     if (!m_library)
         return false;
     if (!m_library->isOnlineById(fileId)) {
-        emit message(tr("This movie is on \"%1\", which is offline.").arg(m_library->volumeNameById(fileId)), true);
+        emit message(tr("This file is on \"%1\", which is offline.").arg(m_library->volumeNameById(fileId)), true);
         return false;
     }
     const QString file = m_library->filePathById(fileId);

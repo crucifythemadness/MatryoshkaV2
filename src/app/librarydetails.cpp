@@ -78,7 +78,11 @@ QVariantMap LibraryModel::details(const QString &id) const
             {"audio", audioList(f.audio)}, {"subtitles", subtitleList(f.subtitles)},
             {"addedAt", f.addedAt.toLocalTime()}, {"scannedAt", f.scannedAt.toLocalTime()},
             {"lastPlayedAt", f.lastPlayedAt.toLocalTime()}, {"playCount", f.playCount},
-            {"duplicates", duplicatesOf(e)}};
+            {"duplicates", duplicatesOf(e)}, {"mediaType", f.mediaType},
+            {"isEpisode", f.isEpisode()}, {"watched", f.playCount > 0}};
+    if (f.isEpisode())
+        map.insert({{"showTitle", e.displayTitle}, {"season", f.season}, {"episode", f.episode},
+                    {"episodeLabel", e.episodeLabel}, {"episodeTitle", e.episodeTitle}});
     map.insert(tmdbDetails(f));
     return map;
 }
@@ -87,6 +91,8 @@ QVariantMap LibraryModel::details(const QString &id) const
 // cached data has expired (never shown after six months, TMDB terms).
 QVariantMap LibraryModel::tmdbDetails(const MediaFile &f) const
 {
+    if (f.isEpisode())
+        return showDetails(f);
     QVariantMap map{{"tmdbId", f.tmdbId}, {"tmdbManual", f.tmdbManual},
                     {"tmdbChecked", f.tmdbCheckedAt.isValid()},
                     {"posterUrl", posterUrl(f)}, {"backdropUrl", backdropUrl(f)}};
@@ -101,5 +107,31 @@ QVariantMap LibraryModel::tmdbDetails(const MediaFile &f) const
                 {"releaseDate", m->releaseDate}, {"runtime", m->runtime}, {"genres", m->genres},
                 {"rating", m->voteAverage}, {"voteCount", m->voteCount}, {"directors", m->directors},
                 {"cast", cast}, {"tmdbUrl", QStringLiteral("https://www.themoviedb.org/movie/%1").arg(m->id)}});
+    return map;
+}
+
+// Episodes: the show's TMDB data, with the episode's own plot and air date
+// where TMDB has them. Same keys as for movies, so TmdbInfo shows both.
+QVariantMap LibraryModel::showDetails(const MediaFile &f) const
+{
+    QVariantMap map{{"tmdbId", f.tmdbShowId}, {"tmdbManual", f.tmdbManual},
+                    {"tmdbChecked", f.tmdbCheckedAt.isValid()},
+                    {"posterUrl", posterUrl(f)}, {"backdropUrl", backdropUrl(f)}};
+    const std::optional<TmdbShow> s = showFor(f);
+    map.insert("hasTmdb", s.has_value());
+    if (!s)
+        return map;
+    QVariantList cast;
+    for (const TmdbMovie::CastMember &c : s->cast)
+        cast.append(QVariantMap{{"name", c.name}, {"character", c.character}});
+    const TmdbEpisode *ep = s->episode(f.season, f.episode);
+    QString url = QStringLiteral("https://www.themoviedb.org/tv/%1").arg(s->id);
+    if (ep)
+        url += QStringLiteral("/season/%1/episode/%2").arg(f.season).arg(f.episode);
+    map.insert({{"originalTitle", s->originalName},
+                {"overview", ep && !ep->overview.isEmpty() ? ep->overview : s->overview},
+                {"tagline", s->tagline}, {"releaseDate", ep ? ep->airDate : s->firstAirDate},
+                {"runtime", ep ? ep->runtime : 0}, {"genres", s->genres}, {"rating", s->voteAverage},
+                {"voteCount", s->voteCount}, {"creators", s->creators}, {"cast", cast}, {"tmdbUrl", url}});
     return map;
 }

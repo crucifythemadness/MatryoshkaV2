@@ -107,22 +107,15 @@ MediaFile LibraryScanner::buildEntry(const Found &found, const std::optional<Med
     f.relativePath = found.relativePath;
     f.sizeBytes = found.size;
     f.modified = found.modified;
-    const ParsedTitle parsed = TitleParser::parse(f.folderName(), f.fileName());
-    f.title = parsed.title;
-    f.year = parsed.year;
     f.scannedAt = QDateTime::currentDateTimeUtc();
     if (previous) {
-        f.id = previous->id;
-        f.addedAt = previous->addedAt;
-        f.tmdbId = previous->tmdbId;
-        f.tmdbManual = previous->tmdbManual;
-        f.tmdbCheckedAt = previous->tmdbCheckedAt;
-        f.lastPlayedAt = previous->lastPlayedAt;
-        f.playCount = previous->playCount;
+        f.copyUserStateFrom(*previous);
     } else {
         f.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         f.addedAt = f.scannedAt;
     }
+    // After the user state, so a kind forced via "Fix match" is respected.
+    TitleParser::applyTo(f);
     return f;
 }
 

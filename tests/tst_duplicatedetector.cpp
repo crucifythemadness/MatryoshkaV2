@@ -32,6 +32,7 @@ void TestDuplicateDetector::movedKeepsIdentity()
 {
     MediaFile old = file("old-id", "Films/A.mkv", 1000, 5000, 7200000);
     old.tmdbId = 42;
+    old.tmdbShowId = 1399;
     old.addedAt = QDateTime(QDate(2024, 1, 1), QTime(0, 0), QTimeZone::UTC);
     QList<MediaFile> vanished{old, file("gone", "Films/B.mkv", 2000)};
     QList<MediaFile> found{file("new-id", "Films/2024/A.mkv", 1000, 5000, 7200000)};
@@ -39,6 +40,7 @@ void TestDuplicateDetector::movedKeepsIdentity()
     QCOMPARE(DuplicateDetector::matchMoved(vanished, found), 1);
     QCOMPARE(found.first().id, QStringLiteral("old-id"));
     QCOMPARE(found.first().tmdbId, 42);
+    QCOMPARE(found.first().tmdbShowId, 1399);
     QCOMPARE(found.first().addedAt, old.addedAt);
     QCOMPARE(vanished.size(), 1);
     QCOMPARE(vanished.first().id, QStringLiteral("gone"));

@@ -29,6 +29,7 @@ class TestSearchQuery : public QObject
     Q_OBJECT
 private slots:
     void tokens();
+    void episodes();
 };
 
 void TestSearchQuery::tokens()
@@ -55,6 +56,26 @@ void TestSearchQuery::tokens()
     QVERIFY(SearchQuery("offline").matches(heat, false));
     QVERIFY(!SearchQuery("online").matches(heat, false));
     QVERIFY(!SearchQuery("dup").matches(heat, true));
+}
+
+void TestSearchQuery::episodes()
+{
+    MediaFile f;
+    f.id = "e";
+    f.volumeId = "ser:1";
+    f.relativePath = "Series/Dark (2017)/Season 02/Dark - S02E05 - Lost and Found.mkv";
+    f.mediaType = "episode";
+    f.title = f.showTitle = "Dark";
+    f.year = f.showYear = 2017;
+    f.season = 2;
+    f.episode = 5;
+    f.episodeTitle = "Lost and Found";
+    const LibraryEntry e = LibraryEntry::from(f, "NAS");
+    QCOMPARE(e.displayTitle, QString("Dark"));
+    QCOMPARE(e.episodeLabel, QString("S02E05"));
+    QVERIFY(SearchQuery("s02e05").matches(e, true));
+    QVERIFY(SearchQuery("dark lost").matches(e, true));
+    QVERIFY(!SearchQuery("s01e05").matches(e, true));
 }
 
 QTEST_GUILESS_MAIN(TestSearchQuery)

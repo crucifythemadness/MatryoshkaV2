@@ -2,15 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// "Fix match": search TMDB by hand and choose the right movie for a file, or
-// mark the file as not on TMDB. A manual choice is never overwritten by the
-// automatic matching.
+// "Fix match": search TMDB by hand and choose the right movie or TV show for a
+// file, or mark it as not on TMDB. A manual choice is never overwritten by the
+// automatic matching. For an episode the show applies to all its episodes;
+// choosing the other kind (Movie / Series) also corrects a wrongly detected file.
 ThemedPopup {
     id: root
 
     property TmdbController tmdb
     property LibraryModel library
     property string fileId
+    property string fileKind: "movie"      // what the file is now: "movie" | "tv"
+    property string kind: "movie"          // what to search for
     property int currentTmdbId: 0
     property var results: []
     property bool searching: false
@@ -19,6 +22,8 @@ ThemedPopup {
     function openFor(id) {
         fileId = id
         const d = library.details(id)
+        fileKind = d.isEpisode ? "tv" : "movie"
+        kind = fileKind
         currentTmdbId = d.tmdbId || 0
         queryField.text = d.title || ""
         yearField.text = d.year > 0 ? String(d.year) : ""
@@ -28,16 +33,21 @@ ThemedPopup {
         runSearch()
     }
 
+    function setKind(value) {
+        kind = value
+        runSearch()
+    }
+
     function runSearch() {
         if (queryField.text.trim().length === 0)
             return
         searching = true
         status = qsTr("Searching TMDB…")
-        tmdb.search(queryField.text.trim(), parseInt(yearField.text) || 0)
+        tmdb.search(queryField.text.trim(), parseInt(yearField.text) || 0, kind)
     }
 
     function choose(tmdbId) {
-        tmdb.fixMatch(fileId, tmdbId)
+        tmdb.fixMatch(fileId, tmdbId, kind)
         close()
     }
 
@@ -56,7 +66,8 @@ ThemedPopup {
             root.results = list
             root.status = error.length > 0 ? error
                         : list.length === 0 ? qsTr("Nothing found – try a shorter title or without the year.")
-                        : qsTr("%n result(s). Choose the right movie.", "", list.length)
+                        : root.kind === "tv" ? qsTr("%n result(s). Choose the right show.", "", list.length)
+                                             : qsTr("%n result(s). Choose the right movie.", "", list.length)
         }
     }
 
@@ -67,6 +78,12 @@ ThemedPopup {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.sp2
+            SegmentedControl {
+                segmentHeight: Theme.controlHeight - 4
+                value: root.kind
+                model: [{ label: qsTr("Movie"), value: "movie" }, { label: qsTr("Series"), value: "tv" }]
+                onActivated: (value) => root.setKind(value)
+            }
             ThemedTextField {
                 id: queryField
                 Layout.fillWidth: true
@@ -89,6 +106,17 @@ ThemedPopup {
             }
         }
 
+        Text { // switching the kind changes what the file is
+            Layout.fillWidth: true
+            visible: root.kind !== root.fileKind
+            wrapMode: Text.WordWrap
+            text: root.kind === "tv"
+                  ? qsTr("This file was recognised as a movie. Choosing a show turns it into an episode.")
+                  : qsTr("This file was recognised as an episode. Choosing a movie turns it into a movie.")
+            font.family: Theme.fontFamilyBody
+            font.pixelSize: Theme.labelLg
+            color: Theme.tertiary
+        }
         Text {
             Layout.fillWidth: true
             text: root.status
@@ -108,7 +136,7 @@ ThemedPopup {
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             delegate: FixMatchResult {
                 width: list.width
-                current: modelData.id === root.currentTmdbId
+                current: modelData.id === root.currentTmdbId && root.kind === root.fileKind
                 onChosen: root.choose(modelData.id)
             }
         }

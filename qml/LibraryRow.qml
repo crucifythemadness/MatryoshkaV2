@@ -18,6 +18,9 @@ Rectangle {
     required property string volumeName
     required property bool online
     required property int duplicateGroup
+    required property string episodeLabel
+    required property string episodeTitle
+    required property int playCount
 
     // The owning LibraryTable (widthOf(), languages()); `var` because a typed
     // property would make LibraryTable <-> LibraryRow a cyclic type dependency.
@@ -36,10 +39,11 @@ Rectangle {
         onDoubleTapped: root.doubleClicked()
     }
 
-    component Cell: Item {
+    component Cell: Item {   // a column the table does not show has width 0
         property string key
         width: root.table.widthOf(key)
         height: root.height
+        visible: width > 0
     }
     component CellText: Text {
         anchors.verticalCenter: parent.verticalCenter
@@ -68,6 +72,16 @@ Rectangle {
             }
         }
         Cell { key: "year"; CellText { text: root.year > 0 ? root.year : "" ; font.family: Theme.fontFamilyMono; font.pixelSize: Theme.monoLg } }
+        Cell {
+            key: "episode"
+            CellText {
+                text: root.episodeLabel + (root.playCount > 0 ? "  ✓" : "")
+                font.family: Theme.fontFamilyMono
+                font.pixelSize: Theme.monoLg
+                color: root.online ? Theme.primary : Theme.outline
+            }
+        }
+        Cell { key: "episodeTitle"; CellText { text: root.episodeTitle } }
         Cell { key: "resolution"; Badge { x: Theme.sp2; anchors.verticalCenter: parent.verticalCenter; text: root.resolution } }
         Cell {
             key: "codec"

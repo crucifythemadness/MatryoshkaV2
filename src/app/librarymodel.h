@@ -25,6 +25,8 @@ class LibraryModel : public QAbstractListModel
     Q_PROPERTY(int offlineCount READ offlineCount NOTIFY statsChanged)
     Q_PROPERTY(double totalBytes READ totalBytes NOTIFY statsChanged)
     Q_PROPERTY(int duplicateCount READ duplicateCount NOTIFY statsChanged)
+    Q_PROPERTY(int episodeCount READ episodeCount NOTIFY statsChanged)
+    Q_PROPERTY(int movieCount READ movieCount NOTIFY statsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY statsChanged)
 
 public:
@@ -49,6 +51,11 @@ public:
         LastPlayedRole,         // QDateTime (invalid = never)
         PosterRole,             // file:// URL of the cached TMDB poster, "" if none
         TmdbIdRole,
+        MediaTypeRole,          // "movie" / "episode"
+        SeasonRole,
+        EpisodeRole,
+        EpisodeLabelRole,       // "S01E02"
+        EpisodeTitleRole,
     };
     Q_ENUM(Role)
 
@@ -67,6 +74,8 @@ public:
     int offlineCount() const { return totalCount() - m_onlineCount; }
     double totalBytes() const { return double(m_totalBytes); }
     int duplicateCount() const { return m_duplicateCount; }
+    int episodeCount() const { return m_episodeCount; }
+    int movieCount() const { return totalCount() - m_episodeCount; }
     int revision() const { return m_revision; }
 
     const LibraryEntry &entry(int row) const { return m_entries.at(row); }
@@ -85,9 +94,12 @@ public:
     QString filePathById(const QString &id) const;      // current absolute path, "" if unknown
     QString volumeNameById(const QString &id) const;
     void markPlayed(const QString &id);
+    // "Watched" is a play count > 0; unwatching resets the count.
+    Q_INVOKABLE void setWatched(const QStringList &ids, bool watched);
 
-    // First letters ("A".."Z", "#") that have at least one movie - A-Z strip.
-    Q_INVOKABLE QStringList initials(bool onlineOnly) const;
+    // First letters ("A".."Z", "#") that have at least one file of the given
+    // kind ("" = any) - A-Z strip.
+    Q_INVOKABLE QStringList initials(bool onlineOnly, const QString &mediaType = QString()) const;
 
     // TMDB support (TmdbController). The cache is owned by the controller.
     void setTmdbCache(const TmdbCache *cache);
@@ -97,6 +109,21 @@ public:
     void setTmdbMatch(const QString &fileId, int tmdbId, bool manual);
     void markTmdbChecked(const QString &fileId);
     void refreshTmdb(int tmdbId);                    // movie data/poster changed
+
+    // TMDB TV: shows are matched as a whole (all files of a show at once).
+    void setTmdbShowCache(const TmdbShowCache *cache);
+    QList<TmdbShowMatchRequest> tmdbShowCandidates(bool includeChecked) const;
+    // Show id -> seasons the library has; onlyMissing: just shows whose cache lacks some.
+    QHash<int, QList<int>> tmdbShowSeasons(bool onlyMissing) const;
+    QStringList showFileIds(const QString &fileId) const;   // all episodes of that file's show
+    void setTmdbShowMatch(const QStringList &fileIds, int tvId, bool manual);
+    void markTmdbShowChecked(const QStringList &fileIds);
+    void refreshTmdbShow(int tvId);                  // show data/poster changed
+    std::optional<TmdbShow> tmdbShow(int tvId) const; // none if unknown or expired
+    QString showPosterUrl(int tvId) const;           // "" if none / expired
+    QString showBackdropUrl(int tvId) const;
+    // "Fix match" with the other kind: the file is a movie / an episode from now on.
+    void setMediaType(const QStringList &fileIds, const QString &mediaType);
 
 signals:
     void foldersChanged();
@@ -110,6 +137,9 @@ private:
     QString posterUrl(const MediaFile &file) const;           // "" if none / expired
     QString backdropUrl(const MediaFile &file) const;
     QVariantMap tmdbDetails(const MediaFile &file) const;
+    QVariantMap showDetails(const MediaFile &file) const;
+    std::optional<TmdbShow> showFor(const MediaFile &file) const;    // none if unmatched or expired
+    void changedFiles();                             // after edits of several rows: revision + save
     void updateEntry(int row);
     void rebuild(const QList<MediaFile> &files);
     void refreshOnline();
@@ -122,6 +152,7 @@ private:
 
     FoldersModel *m_folders = nullptr;
     const TmdbCache *m_tmdb = nullptr;
+    const TmdbShowCache *m_tmdbShows = nullptr;
     QList<LibraryEntry> m_entries;
     QList<bool> m_online;
     QHash<QString, int> m_rowById;
@@ -130,5 +161,6 @@ private:
     int m_onlineCount = 0;
     qint64 m_totalBytes = 0;
     int m_duplicateCount = 0;
+    int m_episodeCount = 0;
     int m_revision = 0;
 };

@@ -1,6 +1,8 @@
 #include "tmdbcache.h"
 #include "tmdbmatcher.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -26,6 +28,7 @@ private slots:
     void rejectsDifferentTitles();
     void originalTitleCounts();
     void cacheExpiry();
+    void tvSearchResults();
 };
 
 void TestTmdbMatcher::normalize()
@@ -92,6 +95,18 @@ void TestTmdbMatcher::cacheExpiry()
     QCOMPARE(reloaded.movie(5)->cast.first().character, QStringLiteral("Role"));
     QVERIFY(!reloaded.posterFile(5).isEmpty());
     QCOMPARE(reloaded.idsNeedingRefresh(now), QList<int>({5}));
+}
+
+void TestTmdbMatcher::tvSearchResults()
+{
+    // search/tv names the fields differently (name, original_name, first_air_date).
+    const QJsonArray json{QJsonObject{{"id", 1399}, {"name", "Haus des Geldes"}, {"original_name", "La casa de papel"},
+                                      {"first_air_date", "2017-05-02"}}};
+    const QList<TmdbSearchResult> results = TmdbSearchResult::fromSearchJson(json);
+    QCOMPARE(results.first().title, QStringLiteral("Haus des Geldes"));
+    QCOMPARE(results.first().originalTitle, QStringLiteral("La casa de papel"));
+    QCOMPARE(results.first().year(), 2017);
+    QCOMPARE(TmdbMatcher::bestMatch(results, "La Casa de Papel", 2017), 0);
 }
 
 QTEST_GUILESS_MAIN(TestTmdbMatcher)

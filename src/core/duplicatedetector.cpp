@@ -1,5 +1,7 @@
 #include "duplicatedetector.h"
 
+#include "titleparser.h"
+
 namespace DuplicateDetector {
 
 QString key(const MediaFile &file)
@@ -22,13 +24,9 @@ int matchMoved(QList<MediaFile> &vanished, QList<MediaFile> &found)
             if (consumed[it.value()])
                 continue;
             const MediaFile &old = vanished.at(it.value());
-            f.id = old.id;
-            f.addedAt = old.addedAt;
-            f.tmdbId = old.tmdbId;
-            f.tmdbManual = old.tmdbManual;
-            f.tmdbCheckedAt = old.tmdbCheckedAt;
-            f.lastPlayedAt = old.lastPlayedAt;
-            f.playCount = old.playCount;
+            f.copyUserStateFrom(old);
+            if (old.mediaTypeManual)
+                TitleParser::applyTo(f);   // the forced kind needs its title fields
             consumed[it.value()] = true;
             ++moves;
             break;
