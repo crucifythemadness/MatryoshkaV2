@@ -6,7 +6,8 @@ import QtQuick.Layouts
 // what is on an online drive (both proxies have onlineOnly set). The Movies /
 // Series switch picks the poster wall; quality chips (movies), sort buttons
 // and an A-Z strip replace typing; a click opens the details with a large
-// Play (movie) or Continue (show) button.
+// Play (movie) or Continue (show) button. The header uses one or two rows,
+// whatever fits the window (small screens, large font, several Wake chips).
 Rectangle {
     id: root
 
@@ -65,90 +66,123 @@ Rectangle {
         anchors.margins: Theme.sp6
         spacing: Theme.sp4
 
-        RowLayout {
+        // One row when everything fits, otherwise two: title, switch and Wake
+        // chips above, filters (left) and sorting (right) below. The chip groups
+        // scroll sideways as a last resort, so the header never pushes the
+        // poster wall and the A-Z strip out of the window.
+        GridLayout {
+            id: header
+            readonly property bool wide: leftGroup.implicitWidth + columnSpacing + rightGroup.implicitWidth <= width
             Layout.fillWidth: true
-            spacing: Theme.sp4
+            columns: wide ? 2 : 1
+            columnSpacing: Theme.sp6
+            rowSpacing: Theme.sp3
 
-            Column {
-                Text {
-                    text: qsTr("Ready to play")
-                    font.family: Theme.fontFamilyHeadline
-                    font.pixelSize: Theme.fs(34)
-                    font.weight: Font.ExtraBold
-                    color: Theme.fgSurface
+            RowLayout {
+                id: leftGroup
+                Layout.fillWidth: !header.wide
+                Layout.minimumWidth: 0
+                spacing: Theme.sp4
+
+                Column {
+                    Text {
+                        text: qsTr("Ready to play")
+                        font.family: Theme.fontFamilyHeadline
+                        font.pixelSize: Theme.fs(34)
+                        font.weight: Font.ExtraBold
+                        color: Theme.fgSurface
+                    }
+                    Text {
+                        text: root.seriesMode ? qsTr("%n show(s) on connected drives", "", root.seriesProxy.count)
+                                              : qsTr("%n movie(s) on connected drives", "", root.proxy.count)
+                        font.family: Theme.fontFamilyBody
+                        font.pixelSize: Theme.fs(16)
+                        color: Theme.fgSurfaceVariant
+                    }
                 }
-                Text {
-                    text: root.seriesMode ? qsTr("%n show(s) on connected drives", "", root.seriesProxy.count)
-                                          : qsTr("%n movie(s) on connected drives", "", root.proxy.count)
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: Theme.fs(16)
-                    color: Theme.fgSurfaceVariant
+
+                SegmentedControl {
+                    Layout.leftMargin: Theme.sp4
+                    segmentHeight: Theme.fs(44)
+                    fontSize: Theme.fs(16)
+                    value: root.mediaType
+                    model: [{ label: qsTr("Movies"), value: "movie", icon: "mediacenter" },
+                            { label: qsTr("Series"), value: "episode", icon: "library" }]
+                    onActivated: (kind) => root.setMediaType(kind)
                 }
-            }
 
-            SegmentedControl {
-                Layout.leftMargin: Theme.sp4
-                segmentHeight: Theme.fs(44)
-                fontSize: Theme.fs(16)
-                value: root.mediaType
-                model: [{ label: qsTr("Movies"), value: "movie", icon: "mediacenter" },
-                        { label: qsTr("Series"), value: "episode", icon: "library" }]
-                onActivated: (kind) => root.setMediaType(kind)
-            }
-
-            // A machine with network shares is asleep: its movies are missing here.
-            Row {
-                Layout.leftMargin: Theme.sp2
-                spacing: Theme.sp2
-                Repeater {
-                    model: root.folders ? root.folders.sleepingHosts : []
-                    BigChip {
-                        required property var modelData
-                        text: qsTr("Wake %1").arg(modelData.host)
-                        onClicked: root.wakeRequested(modelData.volumeId)
+                // A machine with network shares is asleep: its movies are missing
+                // here. Only this part scrolls when there are many machines.
+                ChipScroller {
+                    id: wakeChips
+                    visible: wakeRepeater.count > 0
+                    Layout.leftMargin: Theme.sp2
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: wakeChips.implicitWidth
+                    Repeater {
+                        id: wakeRepeater
+                        model: root.folders ? root.folders.sleepingHosts : []
+                        BigChip {
+                            required property var modelData
+                            text: qsTr("Wake %1").arg(modelData.host)
+                            onClicked: root.wakeRequested(modelData.volumeId)
+                        }
                     }
                 }
             }
 
-            Item { Layout.fillWidth: true }
+            ChipScroller {
+                id: rightGroup
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Theme.sp4
 
-            Row {
-                visible: !root.seriesMode
-                spacing: Theme.sp2
-                Repeater {
-                    model: [{ label: qsTr("All"), value: "" }, { label: "4K", value: "4K" },
-                            { label: "1080p", value: "1080p" }, { label: "720p", value: "720p" }]
+                Item { visible: header.wide; Layout.fillWidth: true }   // one row: chips to the right
+
+                Row {
+                    visible: !root.seriesMode
+                    spacing: Theme.sp2
+                    Repeater {
+                        model: [{ label: qsTr("All"), value: "" }, { label: "4K", value: "4K" },
+                                { label: "1080p", value: "1080p" }, { label: "720p", value: "720p" }]
+                        BigChip {
+                            required property var modelData
+                            text: modelData.label
+                            active: modelData.value === "" ? root.proxy.resolutions.length === 0
+                                                           : root.proxy.resolutions.indexOf(modelData.value) >= 0
+                            onClicked: root.proxy.resolutions = modelData.value === "" ? [] : [modelData.value]
+                        }
+                    }
                     BigChip {
-                        required property var modelData
-                        text: modelData.label
-                        active: modelData.value === "" ? root.proxy.resolutions.length === 0
-                                                       : root.proxy.resolutions.indexOf(modelData.value) >= 0
-                        onClicked: root.proxy.resolutions = modelData.value === "" ? [] : [modelData.value]
+                        text: "HDR"
+                        active: root.proxy.hdrOnly
+                        onClicked: root.proxy.hdrOnly = !root.proxy.hdrOnly
                     }
                 }
-                BigChip {
-                    text: "HDR"
-                    active: root.proxy.hdrOnly
-                    onClicked: root.proxy.hdrOnly = !root.proxy.hdrOnly
+
+                // Only shown in one row, but always counted, so the width that
+                // decides one or two rows is the same in both.
+                Rectangle {
+                    visible: !root.seriesMode
+                    opacity: header.wide ? 1 : 0
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: Theme.fs(36)
+                    color: Theme.outlineVariant
                 }
-            }
 
-            Rectangle {
-                visible: !root.seriesMode
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: Theme.fs(36)
-                color: Theme.outlineVariant
-            }
+                Item { visible: !header.wide; Layout.fillWidth: true }  // two rows: sorting to the right
 
-            Row {
-                spacing: Theme.sp2
-                Repeater {
-                    model: root.sortOptions
-                    BigChip {
-                        required property var modelData
-                        text: modelData.label
-                        active: root.activeProxy.sortKey === modelData.key
-                        onClicked: root.setSort(modelData)
+                Row {
+                    spacing: Theme.sp2
+                    Repeater {
+                        model: root.sortOptions
+                        BigChip {
+                            required property var modelData
+                            text: modelData.label
+                            active: root.activeProxy.sortKey === modelData.key
+                            onClicked: root.setSort(modelData)
+                        }
                     }
                 }
             }

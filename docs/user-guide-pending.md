@@ -148,3 +148,20 @@ User-visible changes collected per milestone. The user guide itself
 * **The dialog** shows the machine, the share, its IP address and MAC address, and a busy indicator with the seconds counting up. It closes by itself as soon as the share answers again, and a message says "<machine> is awake." It waits at most 60 seconds; **Cancel** stops it at any time.
 * **MAC address:** MatryoshkaV2 learns it automatically while the share is online, so it is usually already filled in. If not (first time, or the machine is behind a router), type it in once, e.g. from your router or `ipconfig /all` on that machine. It is kept for all shares of that machine.
 * **If nothing happens within 60 seconds,** the dialog says what to check: Wake-on-LAN must be enabled on the machine (BIOS/UEFI and network adapter, also from hibernation), it must be in the same network, and the MAC address must be right. **Try again** sends a new wake-up.
+
+## 0.6.3 – Faster online/offline detection
+* **Settings › Scan & MediaInfo › Drives › Check drives every …:** how often MatryoshkaV2 checks whether drives and network shares are online, from 2 to 30 seconds (default 5; before, a fixed 10 seconds).
+* A network share whose machine is switched off, sleeps or drops off the network is now shown offline within about 2 seconds of the next check. Before, Windows could take up to a minute to give up on it.
+* When this computer's own network connection goes away or comes back (cable, Wi-Fi), the drives are checked at once.
+
+## 0.6.4 – About Qt
+* **About** (ⓘ or F1) › **About Qt**: the Qt logo, the Qt version MatryoshkaV2 runs with, and Qt's licensing and trademark information, with links to qt.io/licensing and qt.io. **Back** returns to the About page.
+
+## 0.6.5 – Wake button when MatryoshkaV2 starts
+* The **Wake <machine>** button in the Media Center now also appears when the machine was already asleep when MatryoshkaV2 started, within about 2 seconds.
+* This works once MatryoshkaV2 (0.6.5 or later) has seen that machine online at least once. Until then the button appears after the first check of the share, which can take up to a minute while Windows waits for the sleeping machine.
+
+## 0.6.6 – Media Center header on smaller screens and with a large font
+* When the buttons at the top of the Media Center don't fit in one row (Windows display scaling, a large font size, or several **Wake** buttons), they move to two rows: the title, **Movies | Series** and the Wake buttons on top; the quality filters on the left and the sort buttons on the right below. "Last played" and the A–Z strip are no longer cut off.
+* If even that is too narrow, a group of buttons scrolls sideways: turn the mouse wheel over it or drag it. A thin bar below it shows that there is more.
+* Several Wake buttons are sorted by machine name.

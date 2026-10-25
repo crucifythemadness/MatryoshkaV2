@@ -2,6 +2,8 @@
 #include "volumeregistry.h"
 
 #include <QDir>
+#include <QElapsedTimer>
+#include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -33,6 +35,9 @@ private slots:
     void jsonRoundTrip();
     void probeMarksUnknownVolumeOffline();
     void probeFindsLocalFolder();
+    void reachableHostsFindsListeningPort();
+    void reachableHostsSharesOneDeadline();
+    void probeSkipsTrustedHostThatIsDown();
 };
 
 void TestVolumeRegistry::addRejectsDuplicatesAndNested()
@@ -146,6 +151,16 @@ void TestVolumeRegistry::hostsRoundTripAndPrune()
     QCOMPARE(copy.host("nas")->mac, QStringLiteral("AA:BB:CC:DD:EE:FF"));
     QCOMPARE(copy.host("nas")->ip, QStringLiteral("192.168.1.20"));
     QVERIFY(copy.host("nas")->learnedAt.isValid());
+    QVERIFY(!copy.host("nas")->portCheck);              // not in the JSON = false
+    QVERIFY(copy.portCheckHosts().isEmpty());
+
+    QVERIFY(reg.setHostPortCheck("nas"));
+    QVERIFY(!reg.setHostPortCheck("nas"));              // already set
+    QVERIFY(reg.setHostPortCheck("nas2"));              // creates the record, MAC unknown
+    QVERIFY(reg.host("nas2")->mac.isEmpty());
+    const VolumeRegistry withCheck = VolumeRegistry::fromJson(reg.toJson());
+    QCOMPARE(withCheck.portCheckHosts(), QSet<QString>({"nas", "nas2"}));
+    QCOMPARE(withCheck.host("nas")->mac, QStringLiteral("AA:BB:CC:DD:EE:FF"));
 
     reg.removeFolder(0);
     QVERIFY(reg.host("nas"));        // still used by the series share
@@ -210,6 +225,51 @@ void TestVolumeRegistry::probeFindsLocalFolder()
     QVERIFY(r.volumes.value(v.id).online);
     QVERIFY(r.reachableFolders.contains(VolumeMonitor::folderKey(v.id, rel)));
     QVERIFY(r.volumes.value(v.id).totalBytes > 0);
+}
+
+void TestVolumeRegistry::reachableHostsFindsListeningPort()
+{
+    QTcpServer closed;
+    QVERIFY(closed.listen(QHostAddress::LocalHost));
+    const quint16 closedPort = closed.serverPort();
+    closed.close();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    const QString host = QStringLiteral("127.0.0.1");
+    QVERIFY(VolumeMonitor::reachableHosts({host}, {closedPort, server.serverPort()}, 1500).contains(host));
+    QVERIFY(VolumeMonitor::reachableHosts({host}, {closedPort}, 1500).isEmpty());
+}
+
+void TestVolumeRegistry::reachableHostsSharesOneDeadline()
+{
+    // TEST-NET-1 addresses never answer: each attempt runs into the timeout
+    // (or fails at once if the network says unreachable).
+    QElapsedTimer clock;
+    clock.start();
+    const QSet<QString> r = VolumeMonitor::reachableHosts(
+        {QStringLiteral("192.0.2.1"), QStringLiteral("192.0.2.2"), QStringLiteral("192.0.2.3")}, {445, 2049}, 600);
+    QVERIFY(r.isEmpty());
+    QVERIFY2(clock.elapsed() < 1100, qPrintable(QString::number(clock.elapsed())));
+}
+
+void TestVolumeRegistry::probeSkipsTrustedHostThatIsDown()
+{
+    VolumeIdentity share;
+    share.id = VolumeId::networkId(QStringLiteral("//192.0.2.1/films"));
+    share.kind = VolumeKind::Network;
+    share.label = QStringLiteral("films");
+    share.mountRoot = QStringLiteral("//192.0.2.1/films/");
+    VolumeRegistry reg;
+    QCOMPARE(reg.addFolder(share, "Movies"), VolumeRegistry::AddResult::Added);
+
+    // Without the TCP check the UNC probe would hang in the SMB client.
+    QElapsedTimer clock;
+    clock.start();
+    const ProbeResult r = VolumeMonitor::probe(reg.volumes(), reg.folders(), {QStringLiteral("192.0.2.1")});
+    QVERIFY(!r.volumes.value(share.id).online);
+    QVERIFY(r.answeringHosts.isEmpty());
+    QVERIFY2(clock.elapsed() < 3000, qPrintable(QString::number(clock.elapsed())));
 }
 
 QTEST_GUILESS_MAIN(TestVolumeRegistry)

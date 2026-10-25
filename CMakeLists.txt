@@ -105,6 +105,7 @@ qt_add_qml_module(matryoshkav2
         qml/RestoreDialog.qml
         qml/BackupSettingsPage.qml
         qml/components/ThemedButton.qml
+        qml/components/ChipScroller.qml
         qml/components/IconButton.qml
         qml/components/SvgIcon.qml
         qml/components/StatusDot.qml
@@ -154,6 +155,7 @@ qt_add_qml_module(matryoshkav2
         resources/icons/link.svg
         resources/logos/tmdb_short.svg
         resources/logos/tmdb_long.svg
+        resources/logos/qt_logo.svg
         resources/logos/claude_logo.png
         resources/logos/crucifythemadness_logo.png
 )

@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QNetworkInformation>
 
 FoldersModel::FoldersModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -12,7 +13,24 @@ FoldersModel::FoldersModel(QObject *parent)
     m_registry.load(m_filePath);
     connect(&m_monitor, &VolumeMonitor::updated, this, &FoldersModel::onMonitorUpdated);
     syncMonitor();
-    m_monitor.start();
+    m_monitor.addTrustedHosts(m_registry.portCheckHosts());   // before the first probe
+    m_monitor.start(m_pollSeconds * 1000);
+    // Own cable or Wi-Fi gone or back: check at once, not at the next tick.
+    // Without a backend (minimal Linux systems) the regular checks remain.
+    if (QNetworkInformation::loadDefaultBackend()) {
+        connect(QNetworkInformation::instance(), &QNetworkInformation::reachabilityChanged,
+                this, [this]() { m_monitor.refreshNow(); });
+    }
+}
+
+void FoldersModel::setPollSeconds(int seconds)
+{
+    seconds = qBound(2, seconds, 30);
+    if (seconds == m_pollSeconds)
+        return;
+    m_pollSeconds = seconds;
+    m_monitor.setInterval(seconds * 1000);
+    emit pollSecondsChanged();
 }
 
 FoldersModel::~FoldersModel()
@@ -168,12 +186,16 @@ void FoldersModel::onMonitorUpdated()
     for (const VolumeStatus &s : m_monitor.result().volumes)
         if (s.online)
             changed |= m_registry.markSeen(s.identity, s.totalBytes, s.freeBytes);
+    for (const QString &host : m_monitor.result().answeringHosts)
+        changed |= m_registry.setHostPortCheck(host);
     if (changed)
         persist();
+    // First, so that m_firstProbeDone is set when QML re-reads sleepingHosts:
+    // otherwise the Wake chips stay hidden until the next probe.
+    detectTransitions();
     if (count() > 0)
         emit dataChanged(index(0), index(count() - 1));
     emit statusChanged();
-    detectTransitions();
     learnMacs();
 }
 

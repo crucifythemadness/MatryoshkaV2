@@ -146,6 +146,7 @@ QJsonObject AppConfig::defaultSection(const QString &name)
          QJsonObject{{"autoScan", "manual"}, // "manual" | "startupAndOnline"
                      {"threads", 4},
                      {"networkThreads", 2},
+                     {"pollSeconds", 5}, // drive online/offline check, 2–30 s
                      {"extensions", QJsonArray{"mkv"}}}},
         {QStringLiteral("mediainfo"),
          QJsonObject{{"parseSpeed", "normal"}, {"libraryPath", ""}, {"readTrackTitles", true}}},

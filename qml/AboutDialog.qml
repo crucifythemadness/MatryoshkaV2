@@ -4,15 +4,19 @@ import QtQuick.Layouts
 
 // About MatryoshkaV2: the same facts as Oborcopy's About dialog (version,
 // build date, Qt, compiler, system, license), plus the TMDB notice the TMDB
-// terms require. "About the developers" switches to the people and tools.
+// terms require. "About the developers" switches to the people and tools,
+// "About Qt" to the facts of Qt's own About Qt box (QMessageBox::aboutQt is a
+// Widgets dialog; this app is QML only).
 ThemedPopup {
     id: root
 
-    property bool showDevelopers: false
+    property string page: "about"   // "about" | "developers" | "qt"
 
-    title: showDevelopers ? qsTr("About the developers") : qsTr("About %1").arg(BuildInfo.name)
+    title: page === "developers" ? qsTr("About the developers")
+         : page === "qt" ? qsTr("About Qt")
+         : qsTr("About %1").arg(BuildInfo.name)
     width: Math.min(Theme.fs(600), parent ? parent.width - 2 * Theme.sp8 : Theme.fs(600))
-    onAboutToShow: showDevelopers = false
+    onAboutToShow: page = "about"
 
     component Fact: Text {
         font.family: Theme.fontFamilyBody
@@ -20,6 +24,18 @@ ThemedPopup {
         color: Theme.fgSurface
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
+    }
+    // A paragraph of the About Qt text; <a href> links open in the browser.
+    component Paragraph: Text {
+        font.family: Theme.fontFamilyBody
+        font.pixelSize: Theme.labelXl
+        color: Theme.fgSurface
+        linkColor: Theme.primary
+        wrapMode: Text.WordWrap
+        textFormat: Text.StyledText
+        Layout.fillWidth: true
+        onLinkActivated: (url) => Qt.openUrlExternally(url)
+        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
     component FactLabel: Text {
         font.family: Theme.fontFamilyBody
@@ -91,7 +107,7 @@ ThemedPopup {
 
         // ── About MatryoshkaV2 ───────────────────────────────────────────
         RowLayout {
-            visible: !root.showDevelopers
+            visible: root.page === "about"
             Layout.fillWidth: true
             spacing: Theme.sp6
 
@@ -153,39 +169,103 @@ ThemedPopup {
             }
         }
         TmdbAttribution {
-            visible: !root.showDevelopers
+            visible: root.page === "about"
             Layout.fillWidth: true
         }
 
         // ── About the developers ─────────────────────────────────────────
         Text {
-            visible: root.showDevelopers
+            visible: root.page === "developers"
             text: qsTr("The people and tools behind %1").arg(BuildInfo.name)
             font.family: Theme.fontFamilyBody
             font.pixelSize: Theme.titleMd
             color: Theme.fgSurfaceVariant
         }
         DeveloperCard {
-            visible: root.showDevelopers
+            visible: root.page === "developers"
             name: "Claude"
             logo: "qrc:/qt/qml/MatryoshkaV2/resources/logos/claude_logo.png"
             links: ["https://claude.ai/"]
         }
         DeveloperCard {
-            visible: root.showDevelopers
+            visible: root.page === "developers"
             name: "CrucifyTheMadness"
             logo: "qrc:/qt/qml/MatryoshkaV2/resources/logos/crucifythemadness_logo.png"
             links: ["https://github.com/crucifythemadness", "https://m.twitch.tv/crucifythemadness/home",
                     "https://bandcamp.com/crucifythemadness"]
         }
 
+        // ── About Qt ─────────────────────────────────────────────────────
+        // Longer than the other pages: it scrolls when the window is low.
+        Flickable {
+            id: qtPage
+            visible: root.page === "qt"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(contentHeight, root.parent ? root.parent.height - Theme.fs(220) : contentHeight)
+            contentHeight: qtRow.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            RowLayout {
+                id: qtRow
+                width: qtPage.width - Theme.sp3
+                spacing: Theme.sp6
+
+                Image {
+                    Layout.alignment: Qt.AlignTop
+                    source: "qrc:/qt/qml/MatryoshkaV2/resources/logos/qt_logo.svg"
+                    Layout.preferredWidth: Theme.fs(96)
+                    Layout.preferredHeight: Theme.fs(96) * 339 / 462   // the logo's aspect ratio
+                    sourceSize: Qt.size(Theme.fs(96) * 2, Theme.fs(96) * 2 * 339 / 462)
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.sp3
+                    Text {
+                        text: qsTr("About Qt")
+                        font.family: Theme.fontFamilyHeadline
+                        font.pixelSize: Theme.headlineSm
+                        font.weight: Font.Bold
+                        color: Theme.fgSurface
+                    }
+                    Paragraph { text: qsTr("This program uses Qt version %1.").arg(BuildInfo.qtRuntimeVersion) }
+                    Paragraph { text: qsTr("Qt is a C++ toolkit for cross-platform application development.") }
+                    Paragraph { text: qsTr("Qt provides single-source portability across all major desktop operating systems. It is also available for embedded Linux and other embedded and mobile operating systems.") }
+                    Paragraph { text: qsTr("Qt is available under multiple licensing options designed to accommodate the needs of our various users.") }
+                    Paragraph { text: qsTr("Qt licensed under our commercial license agreement is appropriate for development of proprietary/commercial software where you do not want to share any source code with third parties or otherwise cannot comply with the terms of GNU (L)GPL.") }
+                    Paragraph { text: qsTr("Qt licensed under GNU (L)GPL is appropriate for the development of Qt applications provided you can comply with the terms and conditions of the respective licenses.") }
+                    Paragraph { text: qsTr("Please see <a href=\"https://www.qt.io/licensing/\">qt.io/licensing</a> for an overview of Qt licensing.") }
+                    Paragraph { text: qsTr("Copyright (C) The Qt Company Ltd. and other contributors.") }
+                    Paragraph { text: qsTr("Qt and the Qt logo are trademarks of The Qt Company Ltd.") }
+                    Paragraph { text: qsTr("Qt is The Qt Company Ltd. product developed as an open source project. See <a href=\"https://www.qt.io/\">qt.io</a> for more information.") }
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.sp2
             ThemedButton {
-                text: root.showDevelopers ? qsTr("Back") : qsTr("About the developers")
+                visible: root.page === "about"
+                text: qsTr("About the developers")
                 variant: "secondary"
-                onClicked: root.showDevelopers = !root.showDevelopers
+                onClicked: root.page = "developers"
+            }
+            ThemedButton {
+                visible: root.page === "about"
+                text: qsTr("About Qt")
+                variant: "secondary"
+                onClicked: root.page = "qt"
+            }
+            ThemedButton {
+                visible: root.page !== "about"
+                text: qsTr("Back")
+                variant: "secondary"
+                onClicked: root.page = "about"
             }
             Item { Layout.fillWidth: true }
             ThemedButton {

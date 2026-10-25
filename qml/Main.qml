@@ -27,7 +27,10 @@ ApplicationWindow {
     font.family: Theme.fontFamilyBody
 
     AppConfig { id: appConfig }
-    FoldersModel { id: foldersModel }
+    FoldersModel {
+        id: foldersModel
+        pollSeconds: appConfig.revision >= 0 ? appConfig.sectionValue("scan", "pollSeconds") : 5
+    }
     LibraryModel {
         id: libraryModel
         folders: foldersModel

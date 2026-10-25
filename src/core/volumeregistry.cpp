@@ -128,6 +128,23 @@ bool VolumeRegistry::setHostMac(const QString &name, const QString &mac, const Q
     return true;
 }
 
+bool VolumeRegistry::setHostPortCheck(const QString &name)
+{
+    if (name.isEmpty() || (m_hosts.contains(name) && m_hosts.value(name).portCheck))
+        return false;
+    m_hosts[name].portCheck = true;
+    return true;
+}
+
+QSet<QString> VolumeRegistry::portCheckHosts() const
+{
+    QSet<QString> names;
+    for (auto it = m_hosts.cbegin(); it != m_hosts.cend(); ++it)
+        if (it->portCheck)
+            names.insert(it.key());
+    return names;
+}
+
 // ── Volumes ──────────────────────────────────────────────────────────────
 
 const VolumeRecord *VolumeRegistry::volume(const QString &id) const
@@ -222,9 +239,13 @@ QJsonObject VolumeRegistry::toJson() const
 QJsonObject VolumeRegistry::hostsToJson() const
 {
     QJsonObject hosts;
-    for (auto it = m_hosts.cbegin(); it != m_hosts.cend(); ++it)
-        hosts.insert(it.key(), QJsonObject{{QStringLiteral("mac"), it->mac}, {QStringLiteral("ip"), it->ip},
-                                           {QStringLiteral("learnedAt"), it->learnedAt.toString(Qt::ISODate)}});
+    for (auto it = m_hosts.cbegin(); it != m_hosts.cend(); ++it) {
+        QJsonObject h{{QStringLiteral("mac"), it->mac}, {QStringLiteral("ip"), it->ip},
+                      {QStringLiteral("learnedAt"), it->learnedAt.toString(Qt::ISODate)}};
+        if (it->portCheck)
+            h.insert(QStringLiteral("portCheck"), true);
+        hosts.insert(it.key(), h);
+    }
     return hosts;
 }
 
@@ -258,7 +279,8 @@ VolumeRegistry VolumeRegistry::fromJson(const QJsonObject &json)
     for (auto it = hosts.constBegin(); it != hosts.constEnd(); ++it) {
         const QJsonObject o = it.value().toObject();
         reg.m_hosts.insert(it.key(), {o.value(QStringLiteral("mac")).toString(), o.value(QStringLiteral("ip")).toString(),
-                                      QDateTime::fromString(o.value(QStringLiteral("learnedAt")).toString(), Qt::ISODate)});
+                                      QDateTime::fromString(o.value(QStringLiteral("learnedAt")).toString(), Qt::ISODate),
+                                      o.value(QStringLiteral("portCheck")).toBool()});   // 0.6.5
     }
     return reg;
 }

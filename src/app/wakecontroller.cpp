@@ -117,7 +117,7 @@ void WakeController::tick()
 }
 
 // Once the machine answers on its file-sharing port, the drive check is fast
-// again: ask for one now instead of waiting for the next 10 s cycle.
+// again: ask for one now instead of waiting for the next cycle.
 void WakeController::probeHost()
 {
     const QString target = m_ip.isEmpty() ? m_host : m_ip;

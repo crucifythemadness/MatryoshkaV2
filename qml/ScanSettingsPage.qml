@@ -48,8 +48,12 @@ Flickable {
         Hint { text: qsTr("Automatic scans are incremental: unchanged files are skipped, so they are quick.") }
 
         SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("Performance") }
-        ThreadsRow { label: qsTr("Parallel reads (local drives)"); key: "threads" }
-        ThreadsRow { label: qsTr("Parallel reads (network shares)"); key: "networkThreads" }
+        SliderRow { label: qsTr("Parallel reads (local drives)"); key: "threads" }
+        SliderRow { label: qsTr("Parallel reads (network shares)"); key: "networkThreads" }
+
+        SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("Drives") }
+        SliderRow { label: qsTr("Check drives every"); key: "pollSeconds"; from: 2; to: 30; unit: " s" }
+        Hint { text: qsTr("How quickly a drive or network share that goes offline or comes back is noticed. A network share whose machine stops answering is shown offline within about 2 seconds of the next check.") }
 
         SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("File types") }
         ThemedTextField {
@@ -117,29 +121,32 @@ Flickable {
         }
     }
 
-    component ThreadsRow: RowLayout {
-        id: threadsRow
+    component SliderRow: RowLayout {
+        id: sliderRow
         property string label
         property string key
+        property int from: 1
+        property int to: 4
+        property string unit
         Layout.fillWidth: true
         spacing: Theme.sp3
         Text {
             Layout.preferredWidth: Theme.fs(230)
-            text: threadsRow.label
+            text: sliderRow.label
             font.family: Theme.fontFamilyBody
             font.pixelSize: Theme.labelXl
             color: Theme.fgSurface
         }
         ThemedSlider {
             Layout.fillWidth: true
-            from: 1; to: 4; stepSize: 1
+            from: sliderRow.from; to: sliderRow.to; stepSize: 1
             snapMode: Slider.SnapAlways
-            value: page.value("scan", threadsRow.key)
-            onMoved: page.appConfig.setSectionValue("scan", threadsRow.key, Math.round(value))
+            value: page.value("scan", sliderRow.key)
+            onMoved: page.appConfig.setSectionValue("scan", sliderRow.key, Math.round(value))
         }
         Text {
-            Layout.preferredWidth: Theme.fs(24)
-            text: page.value("scan", threadsRow.key)
+            Layout.preferredWidth: Theme.fs(44)
+            text: page.value("scan", sliderRow.key) + sliderRow.unit
             font.family: Theme.fontFamilyMono
             font.pixelSize: Theme.monoLg
             color: Theme.primary

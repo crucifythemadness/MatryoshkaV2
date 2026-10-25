@@ -96,9 +96,11 @@ QVariantList FoldersModel::sleepingHosts() const
         if (m_monitor.isOnline(f.volumeId))
             awake.insert(host);
     }
+    QStringList hosts = volumeOfHost.keys();
+    hosts.sort(Qt::CaseInsensitive);   // stable chip order (QHash order is random)
     QVariantList list;
-    for (auto it = volumeOfHost.cbegin(); it != volumeOfHost.cend(); ++it)
-        if (!awake.contains(it.key()))
-            list.append(QVariantMap{{"volumeId", it.value()}, {"host", it.key()}});
+    for (const QString &host : std::as_const(hosts))
+        if (!awake.contains(host))
+            list.append(QVariantMap{{"volumeId", volumeOfHost.value(host)}, {"host", host}});
     return list;
 }

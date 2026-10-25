@@ -20,6 +20,8 @@ class FoldersModel : public QAbstractListModel
     // Machines whose network shares (with scan folders) are all offline:
     // [{ volumeId, host }] - the Media Center offers "Wake <host>" for them.
     Q_PROPERTY(QVariantList sleepingHosts READ sleepingHosts NOTIFY statusChanged)
+    // How often drives are checked (config "scan.pollSeconds"), clamped to 2–30 s.
+    Q_PROPERTY(int pollSeconds READ pollSeconds WRITE setPollSeconds NOTIFY pollSecondsChanged)
 
 public:
     enum Role {
@@ -47,6 +49,8 @@ public:
 
     int count() const { return int(m_registry.folders().size()); }
     int onlineCount() const;
+    int pollSeconds() const { return m_pollSeconds; }
+    void setPollSeconds(int seconds);
 
     // Returns an empty string on success, otherwise a user-facing message.
     Q_INVOKABLE QString addFolder(const QUrl &folderUrl);
@@ -79,6 +83,7 @@ public:
 signals:
     void countChanged();
     void statusChanged();
+    void pollSecondsChanged();
     void probeCompleted();
     // Only after the first probe: a known volume went from offline to online.
     void volumeCameOnline(const QString &volumeId);
@@ -100,5 +105,6 @@ private:
     QString m_filePath;
     QSet<QString> m_onlineVolumes;
     QSet<QString> m_macLookups;         // hosts already looked up this session
+    int m_pollSeconds = 5;
     bool m_firstProbeDone = false;
 };

@@ -11,6 +11,10 @@
 | M6 | TV series | A: episode detection, library format 2 + migration, Movies / Series in Library mode, watched marks · B: Media Center show wall + show overlay (seasons, episodes, Continue) · C: TMDB TV (show posters, episode titles, Fix match for shows) | **done** |
 | – | 0.6.1 | **Re-map scan folders** (requested 2026-10-22 after a restore on a second machine, where local disks were network shares): a folder points to a new location, its entries keep their history | **done** |
 | – | 0.6.2 | **Wake-on-LAN** (requested 2026-10-25): wake the hibernated machine behind a network share from its folder row or the Media Center, with a dialog (machine, IP, MAC, busy indicator, 60 s, Cancel) | **done** |
+| – | 0.6.3 | **Faster offline detection** (requested 2026-10-25): configurable drive check interval (2–30 s), quick TCP check of network machines, re-check on network changes | **done** |
+| – | 0.6.4 | **About Qt** (requested 2026-10-25): Qt's About Qt information as a page of the About dialog | **done** |
+| – | 0.6.5 | **Wake button at start-up** (reported 2026-10-25): the Media Center Wake chip is missing when the shares are already offline at start-up | **done** |
+| – | 0.6.6 | **Media Center header** (reported 2026-10-25, 1920×1080 TV): "Last played" and the A–Z strip cut off; header now one or two rows, scrolls as a last resort | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)

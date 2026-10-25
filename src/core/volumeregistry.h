@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QSet>
 #include <QString>
 
 // A volume MatryoshkaV2 has seen at least once (persisted, so it can be shown
@@ -32,6 +33,9 @@ struct HostRecord
     QString mac;            // "AA:BB:CC:DD:EE:FF"
     QString ip;             // last known IPv4 address
     QDateTime learnedAt;    // invalid = entered by the user
+    // Answered VolumeMonitor's TCP check once, so its silence means "offline"
+    // even right after start-up (no 20–60 s wait on a sleeping share).
+    bool portCheck = false;
 };
 
 // A folder the user asked to scan, stored relative to its volume.
@@ -69,6 +73,9 @@ public:
     const HostRecord *host(const QString &name) const;
     // `learned`: found automatically (ARP) rather than typed in. Returns true if changed.
     bool setHostMac(const QString &name, const QString &mac, const QString &ip, bool learned);
+    // Returns true if the flag was not set before.
+    bool setHostPortCheck(const QString &name);
+    QSet<QString> portCheckHosts() const;
     // Records that the volume is mounted at `identity.mountRoot` right now.
     // Returns true if something worth persisting (root/label/kind) changed.
     bool markSeen(const VolumeIdentity &identity, qint64 totalBytes, qint64 freeBytes);

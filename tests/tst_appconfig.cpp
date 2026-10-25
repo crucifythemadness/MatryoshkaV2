@@ -62,6 +62,7 @@ void TestAppConfig::defaults()
     QCOMPARE(cfg.startMode(), QStringLiteral("library"));
     QCOMPARE(cfg.fontScale(), 1.0);
     QCOMPARE(cfg.layoutValue(false, "foldersPanel", 360), 360);
+    QCOMPARE(cfg.sectionValue("scan", "pollSeconds").toInt(), 5);
 }
 
 void TestAppConfig::settersPersistImmediately()

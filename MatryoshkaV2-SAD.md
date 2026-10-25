@@ -70,7 +70,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | F16 | Playback via MPC-HC (Windows) / mpv (Linux) with configurable switches; play count / last played; minimize while playing | `PlayerProfile`, `PlayerController`, `PlayerSettingsPage.qml` | M3 ✔ |
 | F17 | TMDB posters/metadata (plot, genres, rating, director, cast, backdrop), language preference + fallback, 6-month rule, Fix Match, poster grid | `TmdbService`, `TmdbCache`, `TmdbMatcher`, `TmdbController`, `FixMatchDialog.qml`, `LibraryGrid.qml` | M4 ✔ |
 | F18 | Backup/restore of settings, scan folders, library and covers (one ZIP, parts selectable) | `BackupArchive`, `BackupRestoreController`, `BackupDialog.qml`, `RestoreDialog.qml` | M5 ✔ |
-| F19 | About dialog (version, build date, Qt, compiler, system, license, developers, TMDB notice) | `AboutDialog.qml`, `BuildInfo` | M5 ✔ |
+| F19 | About dialog (version, build date, Qt, compiler, system, license, developers, TMDB notice, About Qt) | `AboutDialog.qml`, `BuildInfo` | M5 ✔, About Qt 0.6.4 |
 
 ### 2.2 Quality goals
 | Priority | Goal | Measures |
@@ -190,7 +190,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `PlayerSettingsPage.qml` | Settings › Player |
 | `SettingsDialog.qml`, `ScanSettingsPage.qml` | Settings sections: General (M1; data folder + reset in M5), Scan & MediaInfo (M2) |
 | `BackupSettingsPage.qml`, `BackupDialog.qml`, `RestoreDialog.qml` | Settings › Backup & Restore and its two dialogs |
-| `AboutDialog.qml` | About MatryoshkaV2 (facts as in Oborcopy + TMDB notice) and "About the developers" |
+| `AboutDialog.qml` | About MatryoshkaV2 (facts as in Oborcopy + TMDB notice), "About the developers" and "About Qt" (the text of `QMessageBox::aboutQt`, themed, scrolls in a low window; the app has no Qt Widgets). One `page` property switches between them |
 | `components/` | Themed controls: buttons, switch, radio, slider, text field, popup, toast, status dot, space bar, empty state, SVG icon, badge, filter chip, segmented control (mode switch, Movies / Series), big chip (Media Center), busy ring (Wake dialog) |
 
 ---
@@ -199,7 +199,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 
 ### 6.1 Start-up
 1. `main()` sets the application name `MatryoshkaV2` (data folder) and takes the instance lock (`instance.lock`). If a restore is staged, it is put in place now, before anything reads the data folder (§6.8). Then the bundled fonts (Manrope, Inter, JetBrains Mono) are loaded.
-2. `Main.qml` creates `AppConfig` (reads `config.json`) and `FoldersModel`. `FoldersModel` reads `volumes.json` and starts `VolumeMonitor`, which probes immediately and then every 10 s.
+2. `Main.qml` creates `AppConfig` (reads `config.json`) and `FoldersModel`. `FoldersModel` reads `volumes.json` and starts `VolumeMonitor`, which probes immediately and then every `scan.pollSeconds` (2–30 s, default 5; Settings › Scan & MediaInfo › Drives). It also probes at once when the OS reports a network change (`QNetworkInformation::reachabilityChanged`).
 3. The window starts **hidden**. `Component.onCompleted` decides where it goes:
    * If "start in full screen" is on and the target screen is at least 1920×1080 **device pixels**: a frameless window covering the screen's available geometry.
    * Otherwise: windowed, at the saved geometry (clamped to the screen and re-centered if off-screen) or at 80 % of the screen, centered.
@@ -234,6 +234,7 @@ For a folder that moved or is reached differently on this machine, e.g. `D:\Film
 
 The probe does the following:
 1. `VolumeId::mounted()` lists the mounted volumes. This does no I/O on network servers.
+   * **Host check (0.6.3).** Every machine behind a network volume (`VolumeId::networkHost`) gets a TCP connect to ports 445, 139, 2049, 22, 443 and 80, all in parallel in a local `QEventLoop` with one 1.5 s deadline (`VolumeMonitor::reachableHosts`). A host that has answered once (`m_trustedHosts`; remembered across sessions since 0.6.5 as `hosts.<name>.portCheck` in `volumes.json`, loaded before the first probe) and now answers on none of the ports is offline at once, and its shares are not touched: `QFileInfo`/`QStorageInfo` on a vanished SMB server block in the redirector for 20–60 s, which used to delay the next result by that much. A host that never answered (e.g. sshfs on another port) keeps the file-system check, so the TCP check can never hide a working share.
 2. Each known volume is matched by ID.
 3. Network volumes are additionally checked with `QFileInfo::isDir`. A mapped drive can exist while its server is down; an unmapped UNC share is reached directly.
 4. `QStorageInfo` reads free and total space.
@@ -444,7 +445,7 @@ All files are written atomically with `QSaveFile`. The JSON layer sits behind sm
     "windowed":   { "foldersPanel": 340, "detailsPane": 420, "col.drive": 150, "col.codec": 112 },
     "fullscreen": { "foldersPanel": 380, "detailsPane": 480 }
   },
-  "scan":      { "autoScan": "manual", "threads": 4, "networkThreads": 2, "extensions": ["mkv"] },
+  "scan":      { "autoScan": "manual", "threads": 4, "networkThreads": 2, "pollSeconds": 5, "extensions": ["mkv"] },
   "mediainfo": { "parseSpeed": "normal", "libraryPath": "", "readTrackTitles": true },
   "library":   { "viewMode": "table", "sortKey": "title", "sortAscending": true },
   "mediacenter": { "sortKey": "title", "sortAscending": true },
@@ -504,7 +505,7 @@ Only the seasons the user has are stored. The same 150/180-day rule applies to t
   ]
 }
 ```
-Optional since 0.6.2: `"hosts": { "nas": { "mac": "D4:5D:64:01:02:03", "ip": "192.168.1.20", "learnedAt": "…" } }`, the machines behind network shares for Wake-on-LAN (§6.3a). An empty `learnedAt` means the MAC was entered by hand. A host entry is dropped with the last volume of that machine.
+Optional since 0.6.2: `"hosts": { "nas": { "mac": "D4:5D:64:01:02:03", "ip": "192.168.1.20", "learnedAt": "…", "portCheck": true } }`, the machines behind network shares for Wake-on-LAN (§6.3a). An empty `learnedAt` means the MAC was entered by hand. `portCheck` (0.6.5, written only when true) means the machine answered the TCP check of `VolumeMonitor` (§6.3) once; a record may then exist without a MAC. A host entry is dropped with the last volume of that machine.
 
 A volume record is dropped when its last scan folder is removed or re-mapped elsewhere (§6.2a); a re-map onto a drive that was not known before carries the drive name (`userName`) over.
 
@@ -514,7 +515,7 @@ A volume record is dropped when its last scan folder is removed or re-mapped els
 | Work | Thread | Notes |
 |---|---|---|
 | UI, models, config writes | GUI thread | Config/registry files are small; writes are atomic |
-| Volume probe | Global `QThreadPool` via `QtConcurrent::run` | One probe at a time. Network checks may block for seconds without affecting the UI |
+| Volume probe | Global `QThreadPool` via `QtConcurrent::run` | One probe at a time. TCP host check first (parallel, 1.5 s deadline, local event loop on the pool thread); file-system checks on a reachable share may still block for seconds without affecting the UI |
 | Wake-on-LAN | MAC lookup (`QHostInfo::fromName` + SendARP) on the global pool, once per machine and session; packet + TCP port check (2 s timeout) asynchronous on the GUI thread | The sleeping share is never touched by a blocking call while waiting; only when its port answers is a probe requested |
 | Library scan | Dedicated worker `QThread` (`ScanController`), MediaInfo reads on a per-scan `QThreadPool` (1–4) via `QtConcurrent::blockingMapped` in chunks of 25 | Topaz `LibraryScanner` pattern. `cancel()` sets an atomic flag (checked per file while discovering, per chunk while reading). On exit the thread gets 5 s, then it is leaked rather than destroyed while running |
 | MediaInfo | One MediaInfo handle per file; library loading guarded by a mutex | MediaInfoLib instances are independent, so parallel reads are safe |
@@ -534,6 +535,7 @@ A volume record is dropped when its last scan folder is removed or re-mapped els
   * **View modes:** table (M2) and poster grid (M4, movies only; series are always the table). The card list follows in version 2: its toolbar button is shown disabled, and the setting `library.viewMode` already exists.
 * **Media Center mode.** Mouse only, larger type.
   * Header "Ready to play" with the count, quality chips and sort buttons.
+  * The header is one row when it fits, otherwise two (0.6.6): title, Movies | Series and Wake chips above; quality chips left and sort buttons right below. The decision uses the implicit widths of both groups, so it cannot loop. As a last resort each chip group scrolls sideways in a `ChipScroller` (wheel or drag, thin scroll bar only while it overflows), so a small window, a large font or many sleeping machines never push the poster wall and the A–Z strip out of the window. Wake chips are sorted by machine name.
   * A poster wall of the online movies, with a generated poster per title until M4 brings covers.
   * An A–Z strip on the right.
   * A click on a card opens the detail overlay: big title, year, length, size, badges, audio and subtitle languages, a large **Play** button, and the play count.
@@ -618,7 +620,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | AD-5 | "Full screen" = frameless window over the available area | Requirement: taskbar must stay accessible (no kiosk) |
 | AD-6 | `AppConfig` keeps the whole JSON document | Forward compatibility; feature sections added per milestone |
 | AD-7 | Core library free of QML, exposed via `QML_FOREIGN` | Unit-testable without a GUI |
-| AD-8 | Volume probing on the thread pool, single flight | Dead network shares can block for 20+ s |
+| AD-8 | Volume probing on the thread pool, single flight; TCP host check before touching a network share (0.6.3) | Dead network shares can block for 20+ s. Only a host that answered before can be declared offline by the TCP check |
 | AD-9 | mpv as the Linux player | MPC-HC is Windows-only; mpv has equivalent switches (decision 2026-10-18) |
 | AD-10 | Movies only in v1 → series in M6 | Deferred on 2026-10-18; added in M6 (2026-10-22). The library stays a flat list of files: shows are derived (`SeriesGrouper`), so search, filters, duplicates and selection by file id keep working |
 | AD-11 | Bundled fonts (SIL OFL) | Consistent look independent of installed fonts (Topaz never bundled them) |
@@ -684,3 +686,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.6 | 2026-10-22 | M6 TV series, step A: episode detection (`TitleParser::parseEpisode`/`applyTo`), episode fields in `library.json` (format version 2, version 1 migrated on load), `SeriesGrouper`, Movies / Series switch in Library mode (Show / Ep. / Episode title columns, show → season → episode order), Mark watched / unwatched, movie/episode counts in folder rows and totals, `SegmentedControl` component; episodes are no longer TMDB-matched as movies and stay out of the Media Center movie wall. Library table column resizing reworked (splitter model, columns always fit; before, the column right of the handle changed and columns could fall off the right edge). Step B: Media Center Movies / Series switch, show wall (`SeriesModel`, `SeriesFilterProxy`, `SeriesCard`), show overlay with Continue, season tabs, Mark season watched and per-episode watched toggle + Play (`MediaCenterSeriesDetail`); `BigChip` moved to `components/`. Step C: TMDB TV (`TmdbShowCache` in `tmdb/tv/` + `covers/tv/`, `tmdbservice_tv.cpp`: one search per show, show details, one request per owned season, placeholder episode names and plots from the fallback language, new seasons completed after scans), show name/episode titles/posters/plots in Library and Media Center, Fix match with Movie / Series (whole show; switching the kind pins it), Not on TMDB for a show; Media Center episode list without scrollbar (edge fades); details button row wraps |
 | 0.6.1 | 2026-10-24 | Re-map a scan folder to a new location (e.g. a local disk that is a network share on another PC): `VolumeRegistry::remapFolder`, `FolderRemap` (entries keep ids, plays, watched marks and TMDB matches; duplicates at the target merged), background pre-check of a few files with a confirmation if none is found, `library.json` saved at once, drive name carried over to a new drive |
 | 0.6.2 | 2026-10-25 | Wake-on-LAN for network shares: `WakeOnLan` (magic packet, MAC parsing, ARP lookup on Windows/Linux), host table (`hosts`) in `volumes.json` with MAC learned while online or entered by hand, `WakeController` + `WakeDialog` (machine, share, IP, MAC, busy ring, progress, 60 s limit, Cancel, Try again), power button on offline network folder rows, "Wake <machine>" chips in the Media Center header |
+| 0.6.3 | 2026-10-25 | Faster offline detection: configurable drive check interval `scan.pollSeconds` (2–30 s, default 5, was a fixed 10 s; Settings › Scan & MediaInfo › Drives), parallel TCP host check (1.5 s) before any file-system call on a network share, immediate probe on OS network changes (`QNetworkInformation`) |
+| 0.6.4 | 2026-10-25 | About Qt page in the About dialog: Qt logo (`resources/logos/qt_logo.svg`, unchanged from the Qt 6.10 examples, BSD-3-Clause), runtime Qt version (`BuildInfo.qtRuntimeVersion`), Qt's licensing and trademark text with links to qt.io |
+| 0.6.5 | 2026-10-25 | Wake chip in the Media Center at start-up: `FoldersModel` sets `firstProbeDone` before emitting `statusChanged` (the chips were hidden until the second probe), and machines that answered the TCP check are remembered in `volumes.json` (`hosts.<name>.portCheck`), so a machine asleep at start-up is reported offline after ~1.5 s instead of after the 20–60 s SMB timeout 
+| 0.6.6 | 2026-10-25 | Media Center header fits every window: one or two rows depending on the space, `ChipScroller` component (horizontal scrolling with wheel/drag as a last resort), Wake chips sorted; before, a wide header (Windows scaling, large font, several Wake chips) pushed "Last played" and the A–Z strip off the right edge |

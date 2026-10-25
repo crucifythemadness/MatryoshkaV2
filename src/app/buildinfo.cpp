@@ -9,6 +9,7 @@ QString BuildInfo::buildDate() const { return AppInfo::buildDate(); }
 QString BuildInfo::compiler() const { return AppInfo::compiler(); }
 QString BuildInfo::platform() const { return AppInfo::platform(); }
 QString BuildInfo::license() const { return AppInfo::license(); }
+QString BuildInfo::qtRuntimeVersion() const { return AppInfo::qtRuntimeVersion(); }
 
 QString BuildInfo::qtVersion() const
 {
