@@ -88,6 +88,12 @@ public:
     Q_INVOKABLE QVariantMap details(const QString &id) const;
     Q_INVOKABLE QVariantMap folderStats(const QString &volumeId, const QString &relativePath) const;
     Q_INVOKABLE void removeFolderEntries(const QString &volumeId, const QString &relativePath);
+    // Re-map: are a few of the folder's files (name + size) at `target`? Runs
+    // in the background -> remapChecked(found, checked); checked 0 = no files known.
+    Q_INVOKABLE void checkRemap(const QString &volumeId, const QString &relativePath, const QUrl &target);
+    // FoldersModel::folderRemapped: the entries move along, ids and history kept.
+    void remapFolderEntries(const QString &oldVolumeId, const QString &oldRelativePath,
+                            const QString &newVolumeId, const QString &newRelativePath);
 
     // Playback support (PlayerController).
     bool isOnlineById(const QString &id) const;
@@ -130,6 +136,8 @@ signals:
     void statsChanged();
     void onlineStateChanged();
     void filesReplaced();                            // after a scan result / folder removal
+    void remapChecked(int found, int checked);
+    void folderRemapDone(int remapped, int mergedDuplicates, const QString &volumeName);
 
 private:
     std::optional<TmdbMovie> movieFor(const MediaFile &file) const;  // none if unmatched or expired

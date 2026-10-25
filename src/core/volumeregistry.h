@@ -38,11 +38,19 @@ class VolumeRegistry
 {
 public:
     enum class AddResult { Added, AlreadyPresent, InsideExisting, Invalid };
+    enum class RemapResult { Remapped, Merged, Unchanged, Invalid };
 
     // Adds `relativePath` on `volume`. Folders already inside the new one are
     // absorbed (removed), because the new folder covers them.
     AddResult addFolder(const VolumeIdentity &volume, const QString &relativePath);
     void removeFolder(int index);           // also drops volumes no folder uses
+    // Points folder `index` to a new location (e.g. a local disk that is a
+    // network share on this machine). It keeps its row and addedAt. Folders at
+    // or inside the target are absorbed (Merged if one was the target itself);
+    // a target inside another folder drops the record, as that folder covers it.
+    // A drive name the user gave the old volume moves to the new one, if that
+    // drive was not known before (a known drive keeps its own name).
+    RemapResult remapFolder(int index, const VolumeIdentity &target, const QString &relativePath);
     const QList<ScanFolder> &folders() const { return m_folders; }
 
     const QList<VolumeRecord> &volumes() const { return m_volumes; }

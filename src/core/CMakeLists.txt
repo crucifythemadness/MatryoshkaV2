@@ -6,6 +6,7 @@ qt_add_library(matryoshka_core STATIC
     appconfig.h appconfig.cpp
     volumeid.h volumeid.cpp
     volumeregistry.h volumeregistry.cpp
+    folderremap.h folderremap.cpp
     volumemonitor.h volumemonitor.cpp
     mediafile.h mediafile.cpp
     languages.h languages.cpp

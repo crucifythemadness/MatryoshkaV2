@@ -47,6 +47,9 @@ public:
     // Returns an empty string on success, otherwise a user-facing message.
     Q_INVOKABLE QString addFolder(const QUrl &folderUrl);
     Q_INVOKABLE void removeFolder(int row);
+    // Points the folder to a new location (e.g. now a network share); its
+    // library entries move along (folderRemapped). Returns "" or an error text.
+    Q_INVOKABLE QString remapFolder(int row, const QUrl &folderUrl);
     Q_INVOKABLE bool renameVolume(const QString &volumeId, const QString &name);
     Q_INVOKABLE void refresh();
 
@@ -69,6 +72,8 @@ signals:
     // Only after the first probe: a known volume went from offline to online.
     void volumeCameOnline(const QString &volumeId);
     void folderRemoved(const QString &volumeId, const QString &relativePath);
+    void folderRemapped(const QString &oldVolumeId, const QString &oldRelativePath,
+                        const QString &newVolumeId, const QString &newRelativePath);
 
 private:
     void onMonitorUpdated();

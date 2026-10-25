@@ -49,6 +49,51 @@ void VolumeRegistry::removeFolder(int index)
     pruneVolumes();
 }
 
+VolumeRegistry::RemapResult VolumeRegistry::remapFolder(int index, const VolumeIdentity &target,
+                                                        const QString &relativePath)
+{
+    if (index < 0 || index >= m_folders.size() || !target.isValid() || relativePath.isNull())
+        return RemapResult::Invalid;
+    ScanFolder folder = m_folders.at(index);
+    if (folder.volumeId == target.id && VolumeId::samePath(folder.relativePath, relativePath))
+        return RemapResult::Unchanged;
+    const VolumeRecord *old = volume(folder.volumeId);
+    const QString oldVolumeId = folder.volumeId;
+    const QString userName = old ? old->userName : QString();
+    const bool targetIsNew = !volume(target.id);   // a known drive keeps its own name
+
+    // The folder itself is excluded from every check (a move on the same volume).
+    bool merged = false;
+    bool covered = false;
+    for (int i = 0; i < m_folders.size(); ++i) {
+        const ScanFolder &f = m_folders.at(i);
+        if (i == index || f.volumeId != target.id)
+            continue;
+        merged = merged || VolumeId::samePath(f.relativePath, relativePath);
+        covered = covered || (!VolumeId::samePath(f.relativePath, relativePath)
+                              && VolumeId::isInside(f.relativePath, relativePath));
+    }
+    folder.volumeId = target.id;
+    folder.relativePath = relativePath;
+    QList<ScanFolder> kept;
+    for (int i = 0; i < m_folders.size(); ++i) {
+        const ScanFolder &f = m_folders.at(i);
+        if (i == index) {
+            if (!covered)
+                kept.append(folder);
+        } else if (f.volumeId != target.id || !VolumeId::isInside(relativePath, f.relativePath)) {
+            kept.append(f);
+        }
+    }
+    m_folders = kept;
+    upsertVolume(target);
+    pruneVolumes();
+    VolumeRecord *now = findVolume(target.id);
+    if (now && targetIsNew && !findVolume(oldVolumeId))
+        now->userName = userName;
+    return merged ? RemapResult::Merged : RemapResult::Remapped;
+}
+
 void VolumeRegistry::pruneVolumes()
 {
     QSet<QString> used;

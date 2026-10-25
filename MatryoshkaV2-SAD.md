@@ -129,7 +129,8 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `jsonfile` | Read JSON objects; atomic write via `QSaveFile` |
 | `appconfig` | Options + window geometry + layout sets; keeps the whole JSON document, so unknown sections survive |
 | `volumeid` (+ `_win` / `_linux`) | Identify the volume of a path; list mounted volumes; ID normalisation; relative ↔ absolute path mapping |
-| `volumeregistry` | Known volumes and scan folders (add with nesting rules, remove, rename, mark seen); JSON (de)serialisation |
+| `volumeregistry` | Known volumes and scan folders (add with nesting rules, re-map to a new location, remove, rename, mark seen); JSON (de)serialisation |
+| `folderremap` | Re-map a folder's library entries to a new volume ID + path (merge with duplicates at the target), sample files for the pre-check |
 | `volumemonitor` | Periodic background probe: volume online state, current mount root, free/total space, folder reachability |
 | `mediafile` | `MediaFile` (+ `VideoInfo`, `AudioTrack`, `SubtitleTrack`): one library file as volume ID + relative path with its MediaInfo data; JSON (de)serialisation |
 | `mediainforeader` | Loads MediaInfoLib at run time (`QLibrary`, no SDK); `read()` with one handle per call (thread-safe) |
@@ -158,7 +159,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `qmlforeign.h` | Registers `AppConfig` as QML type |
 | `BuildInfo` (singleton) | AppInfo for QML |
 | `WindowHelper` (singleton) | Per-screen available geometry, physical resolution, screen at point |
-| `FoldersModel` | List model of scan folders + live volume status; owns `VolumeRegistry` and `VolumeMonitor`; emits `probeCompleted`, `volumeCameOnline`, `folderRemoved`; resolves online folders to `ScanRoot`s |
+| `FoldersModel` | List model of scan folders + live volume status; owns `VolumeRegistry` and `VolumeMonitor`; emits `probeCompleted`, `volumeCameOnline`, `folderRemoved`; resolves online folders to `ScanRoot`s; `remapFolder(row, url)` → `folderRemapped` |
 | `LibraryModel` | All library files (`LibraryEntry` rows) + online state per row; stats (incl. movie/episode counts); `details(id)` (`librarydetails.cpp`); `setWatched`; TMDB TV per show (`libraryshows.cpp`: candidates, show matches, show posters, kind override); debounced background save |
 | `LibraryFilterProxy` | Kind (`mediaType`: Movies / Series switch), search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles; episodes of a show in season/episode order) |
 | `ScanController` | Owns the scanner's worker thread; queues/merges requests; applies results; auto-scan logic; toast messages |
@@ -173,7 +174,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `Theme.qml` | The only QML singleton for design tokens: colors, fonts, spacing, `fontScale` |
 | `TopBar.qml` | Logo, mode switch, About, settings, full screen; minimize/close in full screen |
 | `LibraryView.qml` | `SplitView`: FoldersPanel / library / details, persisted widths |
-| `FoldersPanel.qml`, `FolderRow.qml`, `RenameVolumeDialog.qml` | Scan-folder management |
+| `FoldersPanel.qml`, `FolderRow.qml`, `RenameVolumeDialog.qml` | Scan-folder management (rescan, re-map, rename, remove; re-map with a pre-check of a few files) |
 | `LibraryToolbar.qml`, `ScanProgressBar.qml` | Movies / Series switch, search field, filter chips, count, view mode, Scan all; live scan progress with Cancel |
 | `LibraryTable.qml`, `LibraryRow.qml` | Virtualized sortable table with resizable, persisted column widths (splitter model: dragging a header boundary trades width between its two neighbours; `fitWidths()` shrinks the columns to the table so none is cut off, Title takes the rest); Series mode swaps "Year" for "Ep." and "Episode title" and names the title column "Show"; rows marked by file id (`LibraryView.selectedId` is the only selection; table and grid only emit `selectRequested`). If a filter hides the selection, `LibraryView` selects the first match |
 | `DetailsPane.qml`, `DetailsHeader.qml` | Title, badges, location (incl. offline wording), video/audio/subtitle/file details, other copies |
@@ -209,6 +210,22 @@ This document describes the architecture: building blocks, run-time behaviour, d
 * Folder containing existing folders → added, and the children are absorbed.
 
 Then `volumes.json` is written, the monitor gets the new list, and an immediate probe follows.
+
+### 6.2a Re-mapping a scan folder (0.6.1)
+For a folder that moved or is reached differently on this machine, e.g. `D:\Filme` (`ser:…`) on one PC and `\\nas\filme` (`net:nas/filme`) on the Media Center PC after a restore. Removing and adding the folder would delete its entries (play counts, watched marks, TMDB matches) and scan everything as new files.
+1. **Re-map…** (hover button of a folder row). It is available online and offline, and disabled while any scan runs: a running scan writes its file list back at the end and would undo the re-map.
+2. A folder dialog picks the new location.
+3. **Check** (`LibraryModel::checkRemap`, on the thread pool): up to 5 files of the folder, spread over it (`FolderRemap::sampleFiles`), are looked up at the new location (exists + same size). The target drive is identified there too, as that can touch a network share. If none of them is found, a ConfirmDialog asks "Re-map anyway?".
+4. **Apply:** `FoldersModel::remapFolder(row, url)` → `VolumeRegistry::remapFolder`.
+   * The folder keeps its row and `addedAt`.
+   * Folders at or inside the target are absorbed. If the target already was a scan folder, the result is *merged*.
+   * A target inside another folder drops the record (that folder covers it).
+   * The old volume record is pruned if unused. Its drive name moves to the target drive if that drive was not known before.
+5. `folderRemapped` → `LibraryModel::remapFolderEntries` → `FolderRemap::remapFiles`.
+   * Every entry inside the folder gets the new volume ID + path; ids and history stay.
+   * An entry already known at the target path (the new location was scanned before) is a duplicate: it is dropped, and its newer play state or a TMDB match the kept entry lacks is taken over.
+   * `library.json` is saved **at once**, not debounced, because `volumes.json` already points to the new location.
+6. Toast: "Re-mapped: N file(s) now on "<drive>". M duplicate(s) merged." There is no automatic scan; with auto-scan on, the drive coming online may start one, and unchanged files are reused.
 
 ### 6.3 Volume monitoring
 `VolumeMonitor::refreshNow()` starts `probe()` on the global thread pool with `QtConcurrent::run`. At most one probe is in flight; a request during a probe schedules one re-run.
@@ -470,7 +487,7 @@ Only the seasons the user has are stored. The same 150/180-day rule applies to t
   ]
 }
 ```
-A volume record is dropped when its last scan folder is removed.
+A volume record is dropped when its last scan folder is removed or re-mapped elsewhere (§6.2a); a re-map onto a drive that was not known before carries the drive name (`userName`) over.
 
 ---
 
@@ -494,7 +511,7 @@ A volume record is dropped when its last scan folder is removed.
   * *Left:* scan folders (status dot, drive name, path, free space, "N movies · M episodes · size", rescan/rename/remove on hover) and the library totals card (movies, episodes, online, offline, total size).
   * *Middle:* toolbar (**Movies | Series** switch, search, filter chips, "N of M", view mode, **Scan all**), the scan progress bar (only while scanning), and the table. Offline rows are dimmed. Click a header to sort; drag the line between two headers to move it (the left column grows, the right one shrinks, both stop at their minimum). The columns always fit the table. Series mode is always the table (the poster wall for series is Media Center): columns Show, Ep. (`S01E02` + ✓ when watched), Episode title, then quality … drive; the switch is saved as `library.mediaType`.
   * *Right:* details of the selected file. For offline files the location reads "On 'Black WD 4TB' (offline) in /Films/2023". Episodes show "S01E02 · Episode title" under the show and a **Mark watched / unwatched** button.
-  * **View modes:** the table is the only view in M2. The poster grid follows in M4 (needs covers) and the card list in version 2. Both are shown as disabled buttons, and the setting `library.viewMode` already exists.
+  * **View modes:** table (M2) and poster grid (M4, movies only; series are always the table). The card list follows in version 2: its toolbar button is shown disabled, and the setting `library.viewMode` already exists.
 * **Media Center mode.** Mouse only, larger type.
   * Header "Ready to play" with the count, quality chips and sort buttons.
   * A poster wall of the online movies, with a generated poster per title until M4 brings covers.
@@ -534,7 +551,8 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | Test | Covers |
 |---|---|
 | `tst_volumeid` | Serial/UUID/network ID normalisation (Windows ↔ Linux), relative/absolute path mapping, nesting, identify + mounted on the real machine |
-| `tst_volumeregistry` | Add rules (duplicate, nested, absorb), prune, rename survives remount, JSON round trip, probe online/offline |
+| `tst_volumeregistry` | Add rules (duplicate, nested, absorb), prune, rename survives remount, JSON round trip, probe online/offline; re-map: in place with addedAt, merge, target inside another folder, move on the same volume, drive name carried over only to a new drive |
+| `tst_folderremap` | Path mapping (root ↔ subfolder, Windows case), only the folder's entries move, merge with a fresh duplicate keeps id/plays/TMDB and takes a newer play, spread sample |
 | `tst_appconfig` | Defaults, immediate persistence, separate layout sets, font-scale clamping, unknown sections survive, reset keeps window/layout/TMDB key |
 | `tst_backuparchive` | Round trip of all parts, restore of chosen parts only, covers folders replaced (not merged), cancel leaves no file, empty data folder, non-backup / missing files rejected |
 | `tst_titleparser` | "Title (Year)" folders (real names from the test machine), release-style file names, fallbacks; episodes: season folders, SxxEyy/NxNN, multi-episode, scene names, Staffel/Specials, non-episodes (resolution, `e01` alone, `Show - 05`), `applyTo` incl. a forced kind |
@@ -618,6 +636,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | MediaInfo read hanging on a dead network share | Scan stalls until the OS times out; cancel takes effect after the current chunk | Network threads limited (default 2); cancel checked per chunk |
 | `library.json` grows with the library (about 1.7 KB per file, 116 files ≈ 200 KB) | Slower load/save for very large libraries (50k files ≈ 85 MB) | Compact JSON, background save; `ILibraryStore` allows SQLite later |
 | Wrong kind detected | A movie inside a "Season 01" folder, or a documentary with "S01E01" in its name | Fix Match with a kind (M6 step C) pins it (`typeManual`) |
+| A scan running while a folder is re-mapped | The scan's file list (taken at its start) would bring back the old paths | Re-map… is disabled while any scan runs |
 | MPC-HC single instance | Without "new window", a second movie is handed to the running MPC-HC and its process exits at once; MatryoshkaV2 then stays minimized | Restore only after a run of ≥ 5 s; the option "Always open a new player window" (`/new`) avoids it |
 | TMDB matching misses unusual folder names | Wrong or missing posters | Year rule + "Fix match"; manual matches are kept |
 | Large libraries: first match run needs many requests (≈ 3–5 per movie) | Takes minutes for thousands of movies | Runs in the background with progress and Stop; ≤ 4 parallel requests and 429 handling keep within TMDB's limits |
@@ -641,3 +660,4 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.5 | 2026-10-19 | M5 Finish: backup/restore (one ZIP, four selectable parts, restore applied at restart), About dialog with developers and TMDB notice, Settings › General data folder + reset, Settings › Backup & Restore, Windows portable ZIP + Inno Setup installer, Linux package built/tested/verified in Docker; `networkId` normalises `\` on Linux; tests made OS-neutral |
 | 0.5.1 | 2026-10-22 | Media Center detail overlay: Play always stays inside the panel (only the middle part shrinks: plot shortened to the space left, max. 10 language chips + "+N", 2-line title/TMDB line/cast, clipped as a last resort; poster bounded by the window height). Clicks, hover and wheel no longer pass through the overlay to the poster wall |
 | 0.6 | 2026-10-22 | M6 TV series, step A: episode detection (`TitleParser::parseEpisode`/`applyTo`), episode fields in `library.json` (format version 2, version 1 migrated on load), `SeriesGrouper`, Movies / Series switch in Library mode (Show / Ep. / Episode title columns, show → season → episode order), Mark watched / unwatched, movie/episode counts in folder rows and totals, `SegmentedControl` component; episodes are no longer TMDB-matched as movies and stay out of the Media Center movie wall. Library table column resizing reworked (splitter model, columns always fit; before, the column right of the handle changed and columns could fall off the right edge). Step B: Media Center Movies / Series switch, show wall (`SeriesModel`, `SeriesFilterProxy`, `SeriesCard`), show overlay with Continue, season tabs, Mark season watched and per-episode watched toggle + Play (`MediaCenterSeriesDetail`); `BigChip` moved to `components/`. Step C: TMDB TV (`TmdbShowCache` in `tmdb/tv/` + `covers/tv/`, `tmdbservice_tv.cpp`: one search per show, show details, one request per owned season, placeholder episode names and plots from the fallback language, new seasons completed after scans), show name/episode titles/posters/plots in Library and Media Center, Fix match with Movie / Series (whole show; switching the kind pins it), Not on TMDB for a show; Media Center episode list without scrollbar (edge fades); details button row wraps |
+| 0.6.1 | 2026-10-24 | Re-map a scan folder to a new location (e.g. a local disk that is a network share on another PC): `VolumeRegistry::remapFolder`, `FolderRemap` (entries keep ids, plays, watched marks and TMDB matches; duplicates at the target merged), background pre-check of a few files with a confirmation if none is found, `library.json` saved at once, drive name carried over to a new drive |

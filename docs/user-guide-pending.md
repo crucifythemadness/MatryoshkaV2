@@ -131,3 +131,11 @@ User-visible changes collected per milestone. The user guide itself
   * Library mode shows the TMDB show name and episode titles. The details of an episode show the show poster, rating, genres, "Created by", the episode plot and a **TMDB ↗** link.
   * **Fix match…** for an episode searches TV shows and applies the choice to all episodes of that show. **Not on TMDB** marks the whole show.
   * The **Movie | Series** switch in Fix match also corrects a wrong detection: choosing a show for a "movie" turns the file into an episode, and choosing a movie for an "episode" turns it into a movie. The choice is kept on every rescan.
+
+## 0.6.1 – Re-map a scan folder
+* **When:** a scan folder moved, or is reached differently on this computer. Typical case: on one PC the movies are on a local disk (`D:\Filme`), on the Media Center PC the same disk is a network share (`\nas\filme`), e.g. after restoring a backup there. The folder then shows as offline.
+* **How:** hover the folder row and click **Re-map…** (link icon). Choose the folder's new location. This works while the folder is offline, but not while a scan is running.
+* MatryoshkaV2 first looks for a few of the folder's files at the new location. If none of them is there, it asks before going on, so a wrong folder is noticed.
+* The movies and episodes keep everything: play counts, watched marks, TMDB matches, posters. Nothing is scanned again.
+* If the new location was already added as a scan folder (and scanned), both are merged: the duplicates disappear and the history is kept.
+* A drive name you gave the old drive (e.g. "Black WD 4TB") moves to the new one if that drive was not in the list before.

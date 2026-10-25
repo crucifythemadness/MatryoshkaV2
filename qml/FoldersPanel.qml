@@ -13,6 +13,47 @@ Rectangle {
 
     signal notify(string message, bool isError)
 
+    // Re-map: pick the new location -> check a few files there (background)
+    // -> apply, or ask first if none of them was found.
+    property url remapTarget
+    property bool remapPending: false
+
+    function startRemap(row, volumeId, relativePath, path) {
+        remapPicker.row = row
+        remapPicker.volumeId = volumeId
+        remapPicker.relativePath = relativePath
+        remapPicker.oldPath = path
+        remapPicker.open()
+    }
+
+    function applyRemap() {
+        const error = model.remapFolder(remapPicker.row, remapTarget)
+        if (error.length > 0)
+            notify(error, true)
+    }
+
+    Connections {
+        target: root.library
+        function onRemapChecked(found, checked) {
+            if (!root.remapPending)
+                return
+            root.remapPending = false
+            if (checked > 0 && found === 0) {
+                remapConfirm.message = qsTr("None of %n checked file(s) of this folder was found at the new location.\n\nRe-map anyway? The movies and episodes keep their play counts and TMDB matches, but show as missing until they are there.", "", checked)
+                remapConfirm.open()
+            } else {
+                root.applyRemap()
+            }
+        }
+        function onFolderRemapDone(remapped, merged, volumeName) {
+            let text = remapped > 0 ? qsTr("Re-mapped: %n file(s) now on \"%1\".", "", remapped).arg(volumeName)
+                                    : qsTr("Folder re-mapped.")
+            if (merged > 0)
+                text += " " + qsTr("%n duplicate(s) merged.", "", merged)
+            root.notify(text, false)
+        }
+    }
+
     color: Theme.surfaceContainerLow
 
     ColumnLayout {
@@ -67,6 +108,7 @@ Rectangle {
                 scanning: root.scanner.scanning
                 onRescanRequested: root.scanner.scanFolder(volumeId, relativePath)
                 onRenameRequested: renameDialog.openFor(volumeId, userName, volumeLabel)
+                onRemapRequested: root.startRemap(index, volumeId, relativePath, path)
                 onRemoveRequested: {
                     removeDialog.row = index
                     removeDialog.message = qsTr("Remove \"%1\" from the scan folders?\n\nIts movies and episodes are removed from the library. The files on the drive are not touched.").arg(path)
@@ -99,6 +141,27 @@ Rectangle {
             root.notify(error.length > 0 ? error : qsTr("Folder added – press \"Scan all\" to read it."),
                         error.length > 0)
         }
+    }
+
+    FolderDialog {
+        id: remapPicker
+        property int row: -1
+        property string volumeId
+        property string relativePath
+        property string oldPath
+        title: qsTr("New location of \"%1\"").arg(oldPath)
+        onAccepted: {
+            root.remapTarget = selectedFolder
+            root.remapPending = true
+            root.library.checkRemap(volumeId, relativePath, selectedFolder)
+        }
+    }
+
+    ConfirmDialog {
+        id: remapConfirm
+        title: qsTr("Re-map scan folder")
+        confirmText: qsTr("Re-map anyway")
+        onConfirmed: root.applyRemap()
     }
 
     RenameVolumeDialog {

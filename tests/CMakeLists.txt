@@ -8,6 +8,7 @@ endfunction()
 
 matryoshka_add_test(tst_volumeid)
 matryoshka_add_test(tst_volumeregistry)
+matryoshka_add_test(tst_folderremap)
 matryoshka_add_test(tst_appconfig)
 matryoshka_add_test(tst_titleparser)
 matryoshka_add_test(tst_badgeclassifier)

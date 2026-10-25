@@ -100,6 +100,7 @@ void LibraryModel::setFolders(FoldersModel *folders)
     if (m_folders) {
         connect(m_folders, &FoldersModel::statusChanged, this, &LibraryModel::refreshOnline);
         connect(m_folders, &FoldersModel::folderRemoved, this, &LibraryModel::removeFolderEntries);
+        connect(m_folders, &FoldersModel::folderRemapped, this, &LibraryModel::remapFolderEntries);
     }
     rebuild(files()); // search keys contain the volume names
     emit foldersChanged();

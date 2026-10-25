@@ -120,6 +120,33 @@ void FoldersModel::removeFolder(int row)
     emit folderRemoved(removed.volumeId, removed.relativePath);
 }
 
+QString FoldersModel::remapFolder(int row, const QUrl &folderUrl)
+{
+    if (row < 0 || row >= count())
+        return QString();
+    const QString path = folderUrl.isLocalFile() ? folderUrl.toLocalFile() : folderUrl.toString();
+    if (path.isEmpty() || !QFileInfo(path).isDir())
+        return tr("The folder \"%1\" is not reachable.").arg(QDir::toNativeSeparators(path));
+
+    const ScanFolder old = m_registry.folders().at(row);
+    const VolumeIdentity volume = VolumeId::identify(path);
+    const QString relative = VolumeId::relativePath(volume.mountRoot, QFileInfo(path).absoluteFilePath());
+    beginResetModel();
+    const VolumeRegistry::RemapResult result = m_registry.remapFolder(row, volume, relative);
+    endResetModel();
+    if (result == VolumeRegistry::RemapResult::Invalid)
+        return tr("The drive of this folder could not be identified.");
+    if (result == VolumeRegistry::RemapResult::Unchanged)
+        return QString();
+    persist();
+    syncMonitor();
+    m_monitor.refreshNow();
+    emit countChanged();
+    emit statusChanged();
+    emit folderRemapped(old.volumeId, old.relativePath, volume.id, relative);
+    return QString();
+}
+
 bool FoldersModel::renameVolume(const QString &volumeId, const QString &name)
 {
     if (!m_registry.setUserName(volumeId, name))

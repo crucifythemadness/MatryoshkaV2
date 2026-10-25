@@ -26,6 +26,7 @@ Rectangle {
     signal renameRequested()
     signal removeRequested()
     signal rescanRequested()
+    signal remapRequested()
 
     readonly property string statusText: {
         if (online)
@@ -112,8 +113,9 @@ Rectangle {
             }
         }
 
-        Column {
+        Grid {
             Layout.alignment: Qt.AlignTop
+            columns: 2
             opacity: hover.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             IconButton {
@@ -122,6 +124,13 @@ Rectangle {
                 buttonSize: Theme.fs(28)
                 enabled: root.online && !root.scanning
                 onClicked: root.rescanRequested()
+            }
+            IconButton { // also offline: the typical case is a drive reached differently here
+                iconName: "link"
+                tooltip: qsTr("Re-map… – the folder moved or is reached differently here (e.g. as a network share)")
+                buttonSize: Theme.fs(28)
+                enabled: !root.scanning   // a running scan would write the old paths back
+                onClicked: root.remapRequested()
             }
             IconButton {
                 iconName: "edit"
@@ -142,6 +151,7 @@ Rectangle {
     ToolTip {
         visible: hover.hovered && !root.online
         delay: 800
-        text: qsTr("Drive ID: %1").arg(root.volumeId)
+        text: qsTr("Drive ID: %1").arg(root.volumeId) + "\n"
+              + qsTr("Reached differently on this computer (e.g. as a network share)? Use \"Re-map…\".")
     }
 }

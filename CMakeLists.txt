@@ -57,7 +57,7 @@ qt_add_qml_module(matryoshkav2
         src/app/buildinfo.h src/app/buildinfo.cpp
         src/app/windowhelper.h src/app/windowhelper.cpp
         src/app/foldersmodel.h src/app/foldersmodel.cpp
-        src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp src/app/libraryshows.cpp
+        src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp src/app/libraryshows.cpp src/app/libraryremap.cpp
         src/app/libraryfilterproxy.h src/app/libraryfilterproxy.cpp
         src/app/seriesmodel.h src/app/seriesmodel.cpp
         src/app/seriesfilterproxy.h src/app/seriesfilterproxy.cpp

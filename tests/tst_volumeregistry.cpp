@@ -24,6 +24,10 @@ private slots:
     void addRejectsDuplicatesAndNested();
     void addAbsorbsChildren();
     void removePrunesUnusedVolumes();
+    void remapKeepsRowAndCarriesName();
+    void remapMergesWithExistingFolder();
+    void remapIntoOtherFolderDropsRecord();
+    void remapOnSameVolume();
     void userNameSurvivesRemount();
     void jsonRoundTrip();
     void probeMarksUnknownVolumeOffline();
@@ -62,6 +66,66 @@ void TestVolumeRegistry::removePrunesUnusedVolumes()
     reg.removeFolder(0);
     QCOMPARE(reg.volumes().size(), 1);
     QCOMPARE(reg.volumes().first().id, QStringLiteral("ser:22222222"));
+}
+
+void TestVolumeRegistry::remapKeepsRowAndCarriesName()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:11111111", "D:/"), "Filme");
+    reg.addFolder(disk("ser:22222222", "E:/"), "Serien");
+    reg.setUserName("ser:11111111", "Black WD 4TB");
+    const QDateTime added = reg.folders().first().addedAt;
+    VolumeIdentity share = disk("net:nas/filme", "//nas/filme/");
+    share.kind = VolumeKind::Network;
+
+    QCOMPARE(reg.remapFolder(0, share, ""), VolumeRegistry::RemapResult::Remapped);
+    QCOMPARE(reg.folders().size(), 2);
+    QCOMPARE(reg.folders().first().volumeId, QStringLiteral("net:nas/filme"));   // same row
+    QCOMPARE(reg.folders().first().relativePath, QString(""));
+    QCOMPARE(reg.folders().first().addedAt, added);
+    QVERIFY(!reg.volume("ser:11111111"));                                        // pruned
+    QCOMPARE(reg.volume("net:nas/filme")->userName, QStringLiteral("Black WD 4TB"));
+    QCOMPARE(reg.remapFolder(0, share, ""), VolumeRegistry::RemapResult::Unchanged);
+    QCOMPARE(reg.remapFolder(5, share, ""), VolumeRegistry::RemapResult::Invalid);
+}
+
+void TestVolumeRegistry::remapMergesWithExistingFolder()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:11111111", "D:/"), "Filme");
+    reg.setUserName("ser:11111111", "Black WD 4TB");
+    const VolumeIdentity share = disk("net:nas/filme", "//nas/filme/");
+    reg.addFolder(share, "");                       // already added and scanned on this machine
+    QCOMPARE(reg.remapFolder(0, share, ""), VolumeRegistry::RemapResult::Merged);
+    QCOMPARE(reg.folders().size(), 1);
+    QCOMPARE(reg.folders().first().volumeId, QStringLiteral("net:nas/filme"));
+    QCOMPARE(reg.volume("net:nas/filme")->userName, QString());   // a known drive keeps its own name
+}
+
+void TestVolumeRegistry::remapIntoOtherFolderDropsRecord()
+{
+    VolumeRegistry reg;
+    reg.addFolder(disk("ser:11111111", "D:/"), "Filme");
+    const VolumeIdentity share = disk("net:nas/media", "//nas/media/");
+    reg.addFolder(share, "");
+    QCOMPARE(reg.remapFolder(0, share, "Filme"), VolumeRegistry::RemapResult::Remapped);
+    QCOMPARE(reg.folders().size(), 1);              // the share root covers it
+    QCOMPARE(reg.folders().first().relativePath, QString(""));
+}
+
+void TestVolumeRegistry::remapOnSameVolume()
+{
+    VolumeRegistry reg;
+    const VolumeIdentity e = disk("ser:11111111", "E:/");
+    reg.addFolder(e, "Films");
+    reg.addFolder(e, "Archive/Old");
+    // Moving into a subfolder of itself is not "inside an existing folder".
+    QCOMPARE(reg.remapFolder(0, e, "Films/All"), VolumeRegistry::RemapResult::Remapped);
+    QCOMPARE(reg.folders().first().relativePath, QStringLiteral("Films/All"));
+    // Moving above another folder absorbs it.
+    QCOMPARE(reg.remapFolder(0, e, "Archive"), VolumeRegistry::RemapResult::Remapped);
+    QCOMPARE(reg.folders().size(), 1);
+    QCOMPARE(reg.volumes().size(), 1);
 }
 
 void TestVolumeRegistry::userNameSurvivesRemount()
