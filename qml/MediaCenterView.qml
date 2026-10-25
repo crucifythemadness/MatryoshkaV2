@@ -14,9 +14,11 @@ Rectangle {
     property LibraryFilterProxy proxy        // movies, onlineOnly: true
     property SeriesModel series
     property SeriesFilterProxy seriesProxy   // shows, onlineOnly: true
+    property FoldersModel folders            // sleeping network machines (Wake-on-LAN)
     property AppConfig appConfig
 
     signal playRequested(string fileId)
+    signal wakeRequested(string volumeId)
 
     // Set once from config; the switch assigns it (and saves it).
     property string mediaType: appConfig.sectionValue("mediacenter", "mediaType")
@@ -92,6 +94,20 @@ Rectangle {
                 model: [{ label: qsTr("Movies"), value: "movie", icon: "mediacenter" },
                         { label: qsTr("Series"), value: "episode", icon: "library" }]
                 onActivated: (kind) => root.setMediaType(kind)
+            }
+
+            // A machine with network shares is asleep: its movies are missing here.
+            Row {
+                Layout.leftMargin: Theme.sp2
+                spacing: Theme.sp2
+                Repeater {
+                    model: root.folders ? root.folders.sleepingHosts : []
+                    BigChip {
+                        required property var modelData
+                        text: qsTr("Wake %1").arg(modelData.host)
+                        onClicked: root.wakeRequested(modelData.volumeId)
+                    }
+                }
             }
 
             Item { Layout.fillWidth: true }

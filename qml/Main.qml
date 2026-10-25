@@ -255,6 +255,7 @@ ApplicationWindow {
                 fullscreenLayout: root.pseudoFullscreen
                 onNotify: (message, isError) => toast.show(message, isError)
                 onPlayRequested: (fileId) => root.playFile(fileId)
+                onWakeRequested: (volumeId) => wakeDialog.openFor(volumeId)
             }
 
             MediaCenterView {
@@ -262,8 +263,10 @@ ApplicationWindow {
                 proxy: mediaCenterProxy
                 series: seriesModel
                 seriesProxy: mediaCenterSeriesProxy
+                folders: foldersModel
                 appConfig: appConfig
                 onPlayRequested: (fileId) => root.playFile(fileId)
+                onWakeRequested: (volumeId) => wakeDialog.openFor(volumeId)
             }
         }
     }
@@ -278,6 +281,20 @@ ApplicationWindow {
     }
 
     AboutDialog { id: aboutDialog }
+
+    // Wake-on-LAN for sleeping network shares (folder rows, Media Center).
+    WakeController {
+        id: wakeController
+        folders: foldersModel
+        onFinished: (success, hostName) => {
+            if (success)
+                toast.show(qsTr("%1 is awake.").arg(hostName), false)
+        }
+    }
+    WakeDialog {
+        id: wakeDialog
+        wake: wakeController
+    }
 
     Toast { id: toast }
 }

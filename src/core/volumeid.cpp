@@ -58,6 +58,14 @@ QString networkId(const QString &shareRoot)
     return QStringLiteral("net:") + trimSlashes(s).toLower();
 }
 
+QString networkHost(const QString &volumeId)
+{
+    if (!volumeId.startsWith(QLatin1String("net:")))
+        return {};
+    const QString host = volumeId.mid(4).section(QLatin1Char('/'), 0, 0);
+    return host.section(QLatin1Char('@'), -1);   // sshfs "user@host"
+}
+
 bool isNetworkFsType(const QString &fsType)
 {
     static const QSet<QString> netFs{

@@ -100,6 +100,32 @@ void VolumeRegistry::pruneVolumes()
     for (const ScanFolder &f : std::as_const(m_folders))
         used.insert(f.volumeId);
     m_volumes.removeIf([&](const VolumeRecord &v) { return !used.contains(v.id); });
+    QSet<QString> hosts;
+    for (const VolumeRecord &v : std::as_const(m_volumes))
+        hosts.insert(VolumeId::networkHost(v.id));
+    m_hosts.removeIf([&](const auto &it) { return !hosts.contains(it.key()); });
+}
+
+// ── Hosts (Wake-on-LAN) ──────────────────────────────────────────────────
+
+const HostRecord *VolumeRegistry::host(const QString &name) const
+{
+    const auto it = m_hosts.constFind(name);
+    return it == m_hosts.cend() ? nullptr : &it.value();
+}
+
+bool VolumeRegistry::setHostMac(const QString &name, const QString &mac, const QString &ip, bool learned)
+{
+    if (name.isEmpty())
+        return false;
+    HostRecord &h = m_hosts[name];
+    const QString newIp = ip.isEmpty() ? h.ip : ip;
+    if (h.mac == mac && h.ip == newIp)
+        return false;
+    h.mac = mac;
+    h.ip = newIp;
+    h.learnedAt = learned ? QDateTime::currentDateTimeUtc() : QDateTime();
+    return true;
 }
 
 // ── Volumes ──────────────────────────────────────────────────────────────
@@ -185,9 +211,21 @@ QJsonObject VolumeRegistry::toJson() const
             {QStringLiteral("addedAt"), f.addedAt.toString(Qt::ISODate)},
         });
     }
-    return {{QStringLiteral("version"), 1},
-            {QStringLiteral("volumes"), volumes},
-            {QStringLiteral("scanFolders"), folders}};
+    QJsonObject root{{QStringLiteral("version"), 1},
+                     {QStringLiteral("volumes"), volumes},
+                     {QStringLiteral("scanFolders"), folders}};
+    if (!m_hosts.isEmpty())
+        root.insert(QStringLiteral("hosts"), hostsToJson());
+    return root;
+}
+
+QJsonObject VolumeRegistry::hostsToJson() const
+{
+    QJsonObject hosts;
+    for (auto it = m_hosts.cbegin(); it != m_hosts.cend(); ++it)
+        hosts.insert(it.key(), QJsonObject{{QStringLiteral("mac"), it->mac}, {QStringLiteral("ip"), it->ip},
+                                           {QStringLiteral("learnedAt"), it->learnedAt.toString(Qt::ISODate)}});
+    return hosts;
 }
 
 VolumeRegistry VolumeRegistry::fromJson(const QJsonObject &json)
@@ -215,6 +253,12 @@ VolumeRegistry VolumeRegistry::fromJson(const QJsonObject &json)
                      QDateTime::fromString(o.value(QStringLiteral("addedAt")).toString(), Qt::ISODate)};
         if (reg.volume(f.volumeId))
             reg.m_folders.append(f);
+    }
+    const QJsonObject hosts = json.value(QStringLiteral("hosts")).toObject();   // optional (0.6.2)
+    for (auto it = hosts.constBegin(); it != hosts.constEnd(); ++it) {
+        const QJsonObject o = it.value().toObject();
+        reg.m_hosts.insert(it.key(), {o.value(QStringLiteral("mac")).toString(), o.value(QStringLiteral("ip")).toString(),
+                                      QDateTime::fromString(o.value(QStringLiteral("learnedAt")).toString(), Qt::ISODate)});
     }
     return reg;
 }

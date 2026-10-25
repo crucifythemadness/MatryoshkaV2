@@ -56,7 +56,7 @@ qt_add_qml_module(matryoshkav2
         src/app/qmlforeign.h
         src/app/buildinfo.h src/app/buildinfo.cpp
         src/app/windowhelper.h src/app/windowhelper.cpp
-        src/app/foldersmodel.h src/app/foldersmodel.cpp
+        src/app/foldersmodel.h src/app/foldersmodel.cpp src/app/folderswake.cpp
         src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp src/app/libraryshows.cpp src/app/libraryremap.cpp
         src/app/libraryfilterproxy.h src/app/libraryfilterproxy.cpp
         src/app/seriesmodel.h src/app/seriesmodel.cpp
@@ -67,6 +67,7 @@ qt_add_qml_module(matryoshkav2
         src/app/playerwindow.h
         src/app/tmdbcontroller.h src/app/tmdbcontroller.cpp
         src/app/backuprestorecontroller.h src/app/backuprestorecontroller.cpp
+        src/app/wakecontroller.h src/app/wakecontroller.cpp
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
@@ -77,6 +78,7 @@ qt_add_qml_module(matryoshkav2
         qml/FolderRow.qml
         qml/SettingsDialog.qml
         qml/RenameVolumeDialog.qml
+        qml/WakeDialog.qml
         qml/LibraryToolbar.qml
         qml/ScanProgressBar.qml
         qml/LibraryTable.qml
@@ -123,6 +125,7 @@ qt_add_qml_module(matryoshkav2
         qml/components/ProgressTrack.qml
         qml/components/SegmentedControl.qml
         qml/components/BigChip.qml
+        qml/components/BusyRing.qml
     RESOURCES
         resources/fonts/manrope.ttf
         resources/fonts/inter.ttf
@@ -130,6 +133,7 @@ qt_add_qml_module(matryoshkav2
         resources/icons/matryoshka.svg
         resources/icons/matryoshka.png
         resources/icons/add.svg
+        resources/icons/power.svg
         resources/icons/close.svg
         resources/icons/minimize.svg
         resources/icons/fullscreen.svg

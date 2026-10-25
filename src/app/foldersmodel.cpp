@@ -33,7 +33,7 @@ QHash<int, QByteArray> FoldersModel::roleNames() const
         {KindRole, "kind"},             {RelativePathRole, "relativePath"},
         {PathRole, "path"},             {OnlineRole, "online"},
         {VolumeOnlineRole, "volumeOnline"}, {FreeBytesRole, "freeBytes"},
-        {TotalBytesRole, "totalBytes"},
+        {TotalBytesRole, "totalBytes"}, {HostNameRole, "hostName"},
     };
 }
 
@@ -57,6 +57,7 @@ QVariant FoldersModel::data(const QModelIndex &index, int role) const
     case VolumeOnlineRole: return m_monitor.isOnline(folder.volumeId);
     case FreeBytesRole: return double(volume->freeBytes);
     case TotalBytesRole: return double(volume->totalBytes);
+    case HostNameRole: return VolumeId::networkHost(volume->id);
     default: return {};
     }
 }
@@ -173,6 +174,7 @@ void FoldersModel::onMonitorUpdated()
         emit dataChanged(index(0), index(count() - 1));
     emit statusChanged();
     detectTransitions();
+    learnMacs();
 }
 
 void FoldersModel::detectTransitions()

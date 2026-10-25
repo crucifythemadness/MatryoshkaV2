@@ -24,6 +24,7 @@ Item {
 
     signal notify(string message, bool isError)
     signal playRequested(string fileId)
+    signal wakeRequested(string volumeId)
 
     function applyLayout() {
         foldersPanel.SplitView.preferredWidth =
@@ -85,6 +86,7 @@ Item {
             library: root.library
             scanner: root.scanner
             onNotify: (message, isError) => root.notify(message, isError)
+            onWakeRequested: (volumeId) => root.wakeRequested(volumeId)
         }
 
         ColumnLayout {

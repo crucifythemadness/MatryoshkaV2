@@ -49,6 +49,9 @@ QString serialId(quint32 serial);
 QString idFromFilesystemUuid(const QString &uuid, const QString &fsType);
 // "\\NAS\Films", "//nas/films/", "nas:/export/films" -> "net:nas/films" etc.
 QString networkId(const QString &shareRoot);
+// The machine behind a network volume: "net:nas/films" -> "nas",
+// "net:user@host/x" -> "host"; "" for local volumes.
+QString networkHost(const QString &volumeId);
 bool isNetworkFsType(const QString &fsType);
 
 QString normalizedRoot(const QString &root);  // '/' separators + trailing '/'

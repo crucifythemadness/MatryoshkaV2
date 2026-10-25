@@ -139,3 +139,12 @@ User-visible changes collected per milestone. The user guide itself
 * The movies and episodes keep everything: play counts, watched marks, TMDB matches, posters. Nothing is scanned again.
 * If the new location was already added as a scan folder (and scanned), both are merged: the duplicates disappear and the history is kept.
 * A drive name you gave the old drive (e.g. "Black WD 4TB") moves to the new one if that drive was not in the list before.
+
+## 0.6.2 – Wake a network drive (Wake-on-LAN)
+* **When:** the computer that provides your network shares sleeps or is hibernated. Its scan folders show as offline, and its movies and series are missing in the Media Center.
+* **Where:**
+  * *Library mode:* hover the offline folder row and click the **power button**.
+  * *Media Center:* a **Wake <machine>** button appears next to Movies | Series while one of your network machines sleeps.
+* **The dialog** shows the machine, the share, its IP address and MAC address, and a busy indicator with the seconds counting up. It closes by itself as soon as the share answers again, and a message says "<machine> is awake." It waits at most 60 seconds; **Cancel** stops it at any time.
+* **MAC address:** MatryoshkaV2 learns it automatically while the share is online, so it is usually already filled in. If not (first time, or the machine is behind a router), type it in once, e.g. from your router or `ipconfig /all` on that machine. It is kept for all shares of that machine.
+* **If nothing happens within 60 seconds,** the dialog says what to check: Wake-on-LAN must be enabled on the machine (BIOS/UEFI and network adapter, also from hibernation), it must be in the same network, and the MAC address must be right. **Try again** sends a new wake-up.

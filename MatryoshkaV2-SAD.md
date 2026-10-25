@@ -129,7 +129,8 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `jsonfile` | Read JSON objects; atomic write via `QSaveFile` |
 | `appconfig` | Options + window geometry + layout sets; keeps the whole JSON document, so unknown sections survive |
 | `volumeid` (+ `_win` / `_linux`) | Identify the volume of a path; list mounted volumes; ID normalisation; relative ↔ absolute path mapping |
-| `volumeregistry` | Known volumes and scan folders (add with nesting rules, re-map to a new location, remove, rename, mark seen); JSON (de)serialisation |
+| `volumeregistry` | Known volumes and scan folders (add with nesting rules, re-map to a new location, remove, rename, mark seen); JSON (de)serialisation; machines behind network shares (`hosts`: MAC, IP) for Wake-on-LAN |
+| `wakeonlan` (+ `_win` / `_linux`) | Wake-on-LAN: MAC parsing/format, magic packet, UDP broadcast on all interfaces, MAC lookup (SendARP / `/proc/net/arp`) |
 | `folderremap` | Re-map a folder's library entries to a new volume ID + path (merge with duplicates at the target), sample files for the pre-check |
 | `volumemonitor` | Periodic background probe: volume online state, current mount root, free/total space, folder reachability |
 | `mediafile` | `MediaFile` (+ `VideoInfo`, `AudioTrack`, `SubtitleTrack`): one library file as volume ID + relative path with its MediaInfo data; JSON (de)serialisation |
@@ -159,14 +160,15 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `qmlforeign.h` | Registers `AppConfig` as QML type |
 | `BuildInfo` (singleton) | AppInfo for QML |
 | `WindowHelper` (singleton) | Per-screen available geometry, physical resolution, screen at point |
-| `FoldersModel` | List model of scan folders + live volume status; owns `VolumeRegistry` and `VolumeMonitor`; emits `probeCompleted`, `volumeCameOnline`, `folderRemoved`; resolves online folders to `ScanRoot`s; `remapFolder(row, url)` → `folderRemapped` |
+| `FoldersModel` | List model of scan folders + live volume status; owns `VolumeRegistry` and `VolumeMonitor`; emits `probeCompleted`, `volumeCameOnline`, `folderRemoved`; resolves online folders to `ScanRoot`s; `remapFolder(row, url)` → `folderRemapped`; Wake-on-LAN support (`folderswake.cpp`: `hostName` role, `sleepingHosts`, `hostInfo`, `setHostMac`, MAC learning) |
 | `LibraryModel` | All library files (`LibraryEntry` rows) + online state per row; stats (incl. movie/episode counts); `details(id)` (`librarydetails.cpp`); `setWatched`; TMDB TV per show (`libraryshows.cpp`: candidates, show matches, show posters, kind override); debounced background save |
 | `LibraryFilterProxy` | Kind (`mediaType`: Movies / Series switch), search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles; episodes of a show in season/episode order) |
 | `ScanController` | Owns the scanner's worker thread; queues/merges requests; applies results; auto-scan logic; toast messages |
 | `MediaInfoStatus` (singleton) | MediaInfo availability/version/path for the settings page |
 | `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page |
 | `TmdbController` | Owns `TmdbCache`, `TmdbShowCache` + `TmdbService`; matches shows too (one request per show), completes new seasons; applies Settings › TMDB; startup refresh and auto match; Fix Match API; links the cache into `LibraryModel` (display titles, posters, details) |
-| `BackupRestoreController` | Backup, inspect and restore on the thread pool with progress and Cancel; category sizes; data folder; restart to finish a restore |
+| `BackupRestoreController` | Backup, inspect and restore on the thread pool with progress and Cancel; category sizes; data folder; restart to finish a restore
+| `WakeController` | Wake-on-LAN run: sends the packet (again every 15 s), TCP check of the share ports, done when the volume is online, 60 s limit, Cancel; `WakeDialog.qml` shows it |
 | `LibraryFilterProxy` (2nd instance) | Media Center has its own proxy with `onlineOnly: true`, `mediaType: "movie"`, its own sorting (config section `mediacenter`) and the A–Z `initial` filter |
 | `SeriesModel` | One row per show, built with `SeriesGrouper` from `LibraryModel` (reset on library reset; play/watched/online changes are merged into a debounced refresh that only emits `dataChanged` while the set of shows is unchanged, so the wall keeps its scroll position); `details(key)` (seasons, episodes, next up), `initials()`, `keyOfFile()`, `revision` |
 | `SeriesFilterProxy` | Media Center series wall: `onlineOnly`, A–Z `initial`, the same sort keys as the movie wall (title, newest episode, year, last played episode) |
@@ -189,7 +191,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `SettingsDialog.qml`, `ScanSettingsPage.qml` | Settings sections: General (M1; data folder + reset in M5), Scan & MediaInfo (M2) |
 | `BackupSettingsPage.qml`, `BackupDialog.qml`, `RestoreDialog.qml` | Settings › Backup & Restore and its two dialogs |
 | `AboutDialog.qml` | About MatryoshkaV2 (facts as in Oborcopy + TMDB notice) and "About the developers" |
-| `components/` | Themed controls: buttons, switch, radio, slider, text field, popup, toast, status dot, space bar, empty state, SVG icon, badge, filter chip, segmented control (mode switch, Movies / Series), big chip (Media Center) |
+| `components/` | Themed controls: buttons, switch, radio, slider, text field, popup, toast, status dot, space bar, empty state, SVG icon, badge, filter chip, segmented control (mode switch, Movies / Series), big chip (Media Center), busy ring (Wake dialog) |
 
 ---
 
@@ -238,6 +240,21 @@ The probe does the following:
 5. Each scan folder is checked for existence.
 
 On the GUI thread, `FoldersModel::onMonitorUpdated` records new mount roots and labels in the registry (persisted on change) and refreshes the rows. It then emits `probeCompleted`, and `volumeCameOnline(id)` for every offline→online transition. The first probe is only the baseline and is never reported as a transition.
+
+### 6.3a Wake-on-LAN (0.6.2)
+For a machine providing network shares that sleeps or hibernates (its folders are offline, its movies missing).
+* **Machine:** `VolumeId::networkHost(id)`, the first part of a `net:` ID (`net:nas/filme` → `nas`, without `user@`). The host table in `volumes.json` (`hosts`, §8.3) holds its MAC and last IPv4 address. It is shared by all its shares, so it survives re-maps, and it is pruned with the last volume of that machine.
+* **Learning the MAC:** after a probe, every online network volume whose host was not looked up yet this session gets a `QtConcurrent::run` (`FoldersModel::learnMacs`) that does `QHostInfo::fromName` → IPv4 → `WakeOnLan::lookupMac`:
+  * Windows: `SendARP` (iphlpapi).
+  * Linux: `/proc/net/arp`.
+
+  This only works in the same network segment; behind a router ARP sees the router. A MAC typed in by the user is therefore never overwritten by a learned one; only its IP is updated.
+* **Waking** (`WakeController`, one instance in `Main.qml`; opened by `WakeDialog` from a folder row's power button or a Media Center "Wake <machine>" chip, shown for `FoldersModel::sleepingHosts`, i.e. machines whose shares are all offline, after the first probe):
+  1. `prepare(volumeId)`: machine, share, stored IP plus an async `QHostInfo::lookupHost`, and the MAC. With a known MAC the dialog starts at once; otherwise it asks for it (validated by `WakeOnLan::parseMac`, saved as "entered by hand").
+  2. `wake()`: the magic packet (6 × `FF` + 16 × MAC, 102 bytes) goes by UDP to 255.255.255.255 and to every IPv4 interface broadcast, ports 9 and 7. It is sent again every 15 s.
+  3. Every 3 s, a `QTcpSocket` connect to the host on 445 (SMB) and 2049 (NFS) with a 2 s timeout. The regular probe would hang on the sleeping share for 20–45 s; as soon as a port answers, `FoldersModel::refresh()` asks for a probe at once.
+  4. The volume is online (`statusChanged`) → `finished(true)`: the dialog closes and a toast says "<machine> is awake.". With auto-scan on, the usual "drive came online" scan follows.
+  5. After **60 s** (`MATRYOSHKA_WAKE_TIMEOUT` shortens it for tests) the dialog shows hints (Wake-on-LAN in BIOS/UEFI and network adapter, also for hibernation; same network; MAC) and **Try again**. Cancel, ✕ or Esc stop waiting.
 
 ### 6.4 A library scan
 1. `ScanController::scanAll()` / `scanVolume()` / `scanFolder()` gets the **reachable** folders from `FoldersModel::scanRoots()`. Offline folders are never scanned.
@@ -487,6 +504,8 @@ Only the seasons the user has are stored. The same 150/180-day rule applies to t
   ]
 }
 ```
+Optional since 0.6.2: `"hosts": { "nas": { "mac": "D4:5D:64:01:02:03", "ip": "192.168.1.20", "learnedAt": "…" } }`, the machines behind network shares for Wake-on-LAN (§6.3a). An empty `learnedAt` means the MAC was entered by hand. A host entry is dropped with the last volume of that machine.
+
 A volume record is dropped when its last scan folder is removed or re-mapped elsewhere (§6.2a); a re-map onto a drive that was not known before carries the drive name (`userName`) over.
 
 ---
@@ -496,6 +515,7 @@ A volume record is dropped when its last scan folder is removed or re-mapped els
 |---|---|---|
 | UI, models, config writes | GUI thread | Config/registry files are small; writes are atomic |
 | Volume probe | Global `QThreadPool` via `QtConcurrent::run` | One probe at a time. Network checks may block for seconds without affecting the UI |
+| Wake-on-LAN | MAC lookup (`QHostInfo::fromName` + SendARP) on the global pool, once per machine and session; packet + TCP port check (2 s timeout) asynchronous on the GUI thread | The sleeping share is never touched by a blocking call while waiting; only when its port answers is a probe requested |
 | Library scan | Dedicated worker `QThread` (`ScanController`), MediaInfo reads on a per-scan `QThreadPool` (1–4) via `QtConcurrent::blockingMapped` in chunks of 25 | Topaz `LibraryScanner` pattern. `cancel()` sets an atomic flag (checked per file while discovering, per chunk while reading). On exit the thread gets 5 s, then it is leaked rather than destroyed while running |
 | MediaInfo | One MediaInfo handle per file; library loading guarded by a mutex | MediaInfoLib instances are independent, so parallel reads are safe |
 | Library save | Global `QThreadPool` (`QThreadPool::start`) with a copy of the data, debounced 1 s | Synchronous save in `~LibraryModel` if a save is still pending |
@@ -551,7 +571,8 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | Test | Covers |
 |---|---|
 | `tst_volumeid` | Serial/UUID/network ID normalisation (Windows ↔ Linux), relative/absolute path mapping, nesting, identify + mounted on the real machine |
-| `tst_volumeregistry` | Add rules (duplicate, nested, absorb), prune, rename survives remount, JSON round trip, probe online/offline; re-map: in place with addedAt, merge, target inside another folder, move on the same volume, drive name carried over only to a new drive |
+| `tst_volumeregistry` | Add rules (duplicate, nested, absorb), prune, rename survives remount, JSON round trip, probe online/offline; re-map: in place with addedAt, merge, target inside another folder, move on the same volume, drive name carried over only to a new drive; hosts round trip and pruning |
+| `tst_wakeonlan` | MAC formats (colons, dashes, Cisco dots, bare), invalid/zero/broadcast rejected, magic packet layout, `/proc/net/arp` parsing, `networkHost` |
 | `tst_folderremap` | Path mapping (root ↔ subfolder, Windows case), only the folder's entries move, merge with a fresh duplicate keeps id/plays/TMDB and takes a newer play, spread sample |
 | `tst_appconfig` | Defaults, immediate persistence, separate layout sets, font-scale clamping, unknown sections survive, reset keeps window/layout/TMDB key |
 | `tst_backuparchive` | Round trip of all parts, restore of chosen parts only, covers folders replaced (not merged), cancel leaves no file, empty data folder, non-backup / missing files rejected |
@@ -637,6 +658,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | `library.json` grows with the library (about 1.7 KB per file, 116 files ≈ 200 KB) | Slower load/save for very large libraries (50k files ≈ 85 MB) | Compact JSON, background save; `ILibraryStore` allows SQLite later |
 | Wrong kind detected | A movie inside a "Season 01" folder, or a documentary with "S01E01" in its name | Fix Match with a kind (M6 step C) pins it (`typeManual`) |
 | A scan running while a folder is re-mapped | The scan's file list (taken at its start) would bring back the old paths | Re-map… is disabled while any scan runs |
+| Wake-on-LAN does not wake the machine | Packet sent, share stays offline | Needs WoL enabled on the target (BIOS/UEFI, network adapter, also from hibernation) and the same network segment; the dialog says so after 60 s. The MAC is editable for machines behind a router |
 | MPC-HC single instance | Without "new window", a second movie is handed to the running MPC-HC and its process exits at once; MatryoshkaV2 then stays minimized | Restore only after a run of ≥ 5 s; the option "Always open a new player window" (`/new`) avoids it |
 | TMDB matching misses unusual folder names | Wrong or missing posters | Year rule + "Fix match"; manual matches are kept |
 | Large libraries: first match run needs many requests (≈ 3–5 per movie) | Takes minutes for thousands of movies | Runs in the background with progress and Stop; ≤ 4 parallel requests and 429 handling keep within TMDB's limits |
@@ -661,3 +683,4 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.5.1 | 2026-10-22 | Media Center detail overlay: Play always stays inside the panel (only the middle part shrinks: plot shortened to the space left, max. 10 language chips + "+N", 2-line title/TMDB line/cast, clipped as a last resort; poster bounded by the window height). Clicks, hover and wheel no longer pass through the overlay to the poster wall |
 | 0.6 | 2026-10-22 | M6 TV series, step A: episode detection (`TitleParser::parseEpisode`/`applyTo`), episode fields in `library.json` (format version 2, version 1 migrated on load), `SeriesGrouper`, Movies / Series switch in Library mode (Show / Ep. / Episode title columns, show → season → episode order), Mark watched / unwatched, movie/episode counts in folder rows and totals, `SegmentedControl` component; episodes are no longer TMDB-matched as movies and stay out of the Media Center movie wall. Library table column resizing reworked (splitter model, columns always fit; before, the column right of the handle changed and columns could fall off the right edge). Step B: Media Center Movies / Series switch, show wall (`SeriesModel`, `SeriesFilterProxy`, `SeriesCard`), show overlay with Continue, season tabs, Mark season watched and per-episode watched toggle + Play (`MediaCenterSeriesDetail`); `BigChip` moved to `components/`. Step C: TMDB TV (`TmdbShowCache` in `tmdb/tv/` + `covers/tv/`, `tmdbservice_tv.cpp`: one search per show, show details, one request per owned season, placeholder episode names and plots from the fallback language, new seasons completed after scans), show name/episode titles/posters/plots in Library and Media Center, Fix match with Movie / Series (whole show; switching the kind pins it), Not on TMDB for a show; Media Center episode list without scrollbar (edge fades); details button row wraps |
 | 0.6.1 | 2026-10-24 | Re-map a scan folder to a new location (e.g. a local disk that is a network share on another PC): `VolumeRegistry::remapFolder`, `FolderRemap` (entries keep ids, plays, watched marks and TMDB matches; duplicates at the target merged), background pre-check of a few files with a confirmation if none is found, `library.json` saved at once, drive name carried over to a new drive |
+| 0.6.2 | 2026-10-25 | Wake-on-LAN for network shares: `WakeOnLan` (magic packet, MAC parsing, ARP lookup on Windows/Linux), host table (`hosts`) in `volumes.json` with MAC learned while online or entered by hand, `WakeController` + `WakeDialog` (machine, share, IP, MAC, busy ring, progress, 60 s limit, Cancel, Try again), power button on offline network folder rows, "Wake <machine>" chips in the Media Center header |

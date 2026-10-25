@@ -28,6 +28,7 @@ private slots:
     void remapMergesWithExistingFolder();
     void remapIntoOtherFolderDropsRecord();
     void remapOnSameVolume();
+    void hostsRoundTripAndPrune();
     void userNameSurvivesRemount();
     void jsonRoundTrip();
     void probeMarksUnknownVolumeOffline();
@@ -126,6 +127,30 @@ void TestVolumeRegistry::remapOnSameVolume()
     QCOMPARE(reg.remapFolder(0, e, "Archive"), VolumeRegistry::RemapResult::Remapped);
     QCOMPARE(reg.folders().size(), 1);
     QCOMPARE(reg.volumes().size(), 1);
+}
+
+void TestVolumeRegistry::hostsRoundTripAndPrune()
+{
+    VolumeRegistry reg;
+    VolumeIdentity films = disk("net:nas/films", "//nas/films/");
+    films.kind = VolumeKind::Network;
+    VolumeIdentity series = disk("net:nas/series", "//nas/series/");
+    series.kind = VolumeKind::Network;
+    reg.addFolder(films, "");
+    reg.addFolder(series, "");
+    QVERIFY(reg.setHostMac("nas", "AA:BB:CC:DD:EE:FF", "192.168.1.20", true));
+    QVERIFY(!reg.setHostMac("nas", "AA:BB:CC:DD:EE:FF", "", true));   // unchanged, IP kept
+
+    const VolumeRegistry copy = VolumeRegistry::fromJson(reg.toJson());
+    QVERIFY(copy.host("nas"));
+    QCOMPARE(copy.host("nas")->mac, QStringLiteral("AA:BB:CC:DD:EE:FF"));
+    QCOMPARE(copy.host("nas")->ip, QStringLiteral("192.168.1.20"));
+    QVERIFY(copy.host("nas")->learnedAt.isValid());
+
+    reg.removeFolder(0);
+    QVERIFY(reg.host("nas"));        // still used by the series share
+    reg.removeFolder(0);
+    QVERIFY(!reg.host("nas"));       // last share of the machine gone
 }
 
 void TestVolumeRegistry::userNameSurvivesRemount()

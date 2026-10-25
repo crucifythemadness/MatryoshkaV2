@@ -3,6 +3,7 @@
 #include "volumeid.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
@@ -22,6 +23,15 @@ struct VolumeRecord
     QDateTime lastSeen;
 
     QString displayName() const;
+};
+
+// A machine providing network shares (VolumeId::networkHost), for Wake-on-LAN.
+// Shared by all its shares, so it survives re-maps between them.
+struct HostRecord
+{
+    QString mac;            // "AA:BB:CC:DD:EE:FF"
+    QString ip;             // last known IPv4 address
+    QDateTime learnedAt;    // invalid = entered by the user
 };
 
 // A folder the user asked to scan, stored relative to its volume.
@@ -56,6 +66,9 @@ public:
     const QList<VolumeRecord> &volumes() const { return m_volumes; }
     const VolumeRecord *volume(const QString &id) const;
     bool setUserName(const QString &volumeId, const QString &name);
+    const HostRecord *host(const QString &name) const;
+    // `learned`: found automatically (ARP) rather than typed in. Returns true if changed.
+    bool setHostMac(const QString &name, const QString &mac, const QString &ip, bool learned);
     // Records that the volume is mounted at `identity.mountRoot` right now.
     // Returns true if something worth persisting (root/label/kind) changed.
     bool markSeen(const VolumeIdentity &identity, qint64 totalBytes, qint64 freeBytes);
@@ -68,8 +81,10 @@ public:
 private:
     VolumeRecord *findVolume(const QString &id);
     void upsertVolume(const VolumeIdentity &identity);
-    void pruneVolumes();
+    void pruneVolumes();                    // also drops hosts no volume uses
+    QJsonObject hostsToJson() const;
 
     QList<VolumeRecord> m_volumes;
     QList<ScanFolder> m_folders;
+    QHash<QString, HostRecord> m_hosts;
 };

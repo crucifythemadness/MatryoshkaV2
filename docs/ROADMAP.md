@@ -10,6 +10,7 @@
 | M5 | Finish | Backup/restore (incl. covers), About dialog, settings polish, Linux Docker build + packaging, Windows deployment (ZIP + installer) | **done** |
 | M6 | TV series | A: episode detection, library format 2 + migration, Movies / Series in Library mode, watched marks · B: Media Center show wall + show overlay (seasons, episodes, Continue) · C: TMDB TV (show posters, episode titles, Fix match for shows) | **done** |
 | – | 0.6.1 | **Re-map scan folders** (requested 2026-10-22 after a restore on a second machine, where local disks were network shares): a folder points to a new location, its entries keep their history | **done** |
+| – | 0.6.2 | **Wake-on-LAN** (requested 2026-10-25): wake the hibernated machine behind a network share from its folder row or the Media Center, with a dialog (machine, IP, MAC, busy indicator, 60 s, Cancel) | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)

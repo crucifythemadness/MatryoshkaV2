@@ -12,6 +12,7 @@ Rectangle {
     property ScanController scanner
 
     signal notify(string message, bool isError)
+    signal wakeRequested(string volumeId)
 
     // Re-map: pick the new location -> check a few files there (background)
     // -> apply, or ask first if none of them was found.
@@ -109,6 +110,7 @@ Rectangle {
                 onRescanRequested: root.scanner.scanFolder(volumeId, relativePath)
                 onRenameRequested: renameDialog.openFor(volumeId, userName, volumeLabel)
                 onRemapRequested: root.startRemap(index, volumeId, relativePath, path)
+                onWakeRequested: root.wakeRequested(volumeId)
                 onRemoveRequested: {
                     removeDialog.row = index
                     removeDialog.message = qsTr("Remove \"%1\" from the scan folders?\n\nIts movies and episodes are removed from the library. The files on the drive are not touched.").arg(path)

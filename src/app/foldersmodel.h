@@ -17,6 +17,9 @@ class FoldersModel : public QAbstractListModel
     QML_ELEMENT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(int onlineCount READ onlineCount NOTIFY statusChanged)
+    // Machines whose network shares (with scan folders) are all offline:
+    // [{ volumeId, host }] - the Media Center offers "Wake <host>" for them.
+    Q_PROPERTY(QVariantList sleepingHosts READ sleepingHosts NOTIFY statusChanged)
 
 public:
     enum Role {
@@ -31,6 +34,7 @@ public:
         VolumeOnlineRole,
         FreeBytesRole,      // -1 = unknown
         TotalBytesRole,
+        HostNameRole,       // machine behind a network share, "" for local drives (Wake-on-LAN)
     };
     Q_ENUM(Role)
 
@@ -52,6 +56,13 @@ public:
     Q_INVOKABLE QString remapFolder(int row, const QUrl &folderUrl);
     Q_INVOKABLE bool renameVolume(const QString &volumeId, const QString &name);
     Q_INVOKABLE void refresh();
+
+    // Wake-on-LAN: { host, mac, ip, learned, learnedAt, shareName, path } of the
+    // machine behind a network volume.
+    Q_INVOKABLE QVariantMap hostInfo(const QString &volumeId) const;
+    // A MAC typed in by the user. Returns "" or an error text.
+    Q_INVOKABLE QString setHostMac(const QString &host, const QString &macText);
+    QVariantList sleepingHosts() const;
 
     const VolumeRegistry &registry() const { return m_registry; }
     const VolumeMonitor &monitor() const { return m_monitor; }
@@ -80,11 +91,14 @@ private:
     void detectTransitions();
     void persist();
     void syncMonitor();
+    void learnMacs();
+    void storeLearnedMac(const QString &host, const QString &ip, const QString &mac);
     QString displayPath(const ScanFolder &folder, const VolumeRecord &volume) const;
 
     VolumeRegistry m_registry;
     VolumeMonitor m_monitor;
     QString m_filePath;
     QSet<QString> m_onlineVolumes;
+    QSet<QString> m_macLookups;         // hosts already looked up this session
     bool m_firstProbeDone = false;
 };

@@ -7,6 +7,7 @@ qt_add_library(matryoshka_core STATIC
     volumeid.h volumeid.cpp
     volumeregistry.h volumeregistry.cpp
     folderremap.h folderremap.cpp
+    wakeonlan.h wakeonlan.cpp
     volumemonitor.h volumemonitor.cpp
     mediafile.h mediafile.cpp
     languages.h languages.cpp
@@ -31,11 +32,11 @@ qt_add_library(matryoshka_core STATIC
 )
 
 if(WIN32)
-    target_sources(matryoshka_core PRIVATE volumeid_win.cpp)
+    target_sources(matryoshka_core PRIVATE volumeid_win.cpp wakeonlan_win.cpp)
     target_compile_definitions(matryoshka_core PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(matryoshka_core PRIVATE mpr)   # WNetGetConnectionW
+    target_link_libraries(matryoshka_core PRIVATE mpr iphlpapi ws2_32)   # WNetGetConnectionW, SendARP
 else()
-    target_sources(matryoshka_core PRIVATE volumeid_linux.cpp)
+    target_sources(matryoshka_core PRIVATE volumeid_linux.cpp wakeonlan_linux.cpp)
 endif()
 
 add_dependencies(matryoshka_core matryoshka_buildinfo)

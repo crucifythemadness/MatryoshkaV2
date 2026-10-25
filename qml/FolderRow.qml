@@ -18,6 +18,7 @@ Rectangle {
     required property real freeBytes
     required property real totalBytes
     required property string relativePath
+    required property string hostName       // network share: the machine behind it
 
     // { count, bytes } of the library files in this folder (from LibraryModel).
     property var stats: ({ count: 0, bytes: 0 })
@@ -27,6 +28,7 @@ Rectangle {
     signal removeRequested()
     signal rescanRequested()
     signal remapRequested()
+    signal wakeRequested()
 
     readonly property string statusText: {
         if (online)
@@ -137,6 +139,13 @@ Rectangle {
                 tooltip: qsTr("Rename drive")
                 buttonSize: Theme.fs(28)
                 onClicked: root.renameRequested()
+            }
+            IconButton { // only for a sleeping network share
+                visible: root.hostName.length > 0 && !root.volumeOnline
+                iconName: "power"
+                tooltip: qsTr("Wake %1 (Wake-on-LAN)").arg(root.hostName)
+                buttonSize: Theme.fs(28)
+                onClicked: root.wakeRequested()
             }
             IconButton {
                 iconName: "trash"
