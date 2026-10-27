@@ -70,6 +70,11 @@ bool isVisible(const QString &exeFileName)
     return hwnd && !IsIconic(hwnd);
 }
 
+bool exists(const QString &exeFileName)
+{
+    return findWindow(exeFileName) != nullptr;
+}
+
 bool activate(const QString &exeFileName)
 {
     HWND hwnd = findWindow(exeFileName);

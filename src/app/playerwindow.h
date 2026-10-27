@@ -14,6 +14,9 @@ namespace PlayerWindow {
 // that took over the file. Always false where windows cannot be enumerated.
 bool isVisible(const QString &exeFileName);
 
+// Like isVisible(), but a minimized window counts too: the player is still open.
+bool exists(const QString &exeFileName);
+
 // Brings that window to the foreground (restoring it if it minimized itself).
 // Called right after MatryoshkaV2 minimized, while it may still hand over the
 // foreground. Returns false if no such window was found.

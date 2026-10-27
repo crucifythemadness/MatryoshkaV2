@@ -31,6 +31,9 @@ public:
     // it on Windows, which takes the focus from a just started full-screen
     // player and makes MPC-HC minimize itself too.
     Q_INVOKABLE void minimizeWithoutActivation(QWindow *window) const;
+    // Counterpart after playback: un-minimizes and brings the window to the
+    // front even though the player, not MatryoshkaV2, had the foreground last.
+    Q_INVOKABLE void restoreToForeground(QWindow *window) const;
 
 signals:
     void screensChanged();

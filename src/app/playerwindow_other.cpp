@@ -10,6 +10,11 @@ bool isVisible(const QString &)
     return false;
 }
 
+bool exists(const QString &)
+{
+    return false;
+}
+
 bool activate(const QString &)
 {
     return false;

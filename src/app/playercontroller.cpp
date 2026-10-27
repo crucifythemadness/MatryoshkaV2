@@ -12,6 +12,7 @@ PlayerController::PlayerController(QObject *parent)
     : QObject(parent)
 {
     connect(&m_watchPoll, &QTimer::timeout, this, &PlayerController::onWatchTick);
+    connect(&m_exitPoll, &QTimer::timeout, this, &PlayerController::onExitPollTick);
     m_settle.setSingleShot(true);
     connect(&m_settle, &QTimer::timeout, this, [this]() {
         stopMinimizeWatch();
@@ -79,6 +80,8 @@ bool PlayerController::play(const QString &fileId, const QString &screenName)
     const bool mpvIpc = s.minimizeWhilePlaying && s.kind == PlayerSettings::Kind::Mpv
                         && !PlayerProfile::hasOwnIpcServer(s);
     const QString ipcServer = mpvIpc ? MpvIpcWatcher::uniqueServerPath() : QString();
+    m_exitPoll.stop();
+    m_playerExe = s.kind == PlayerSettings::Kind::MpcHc ? QFileInfo(exe).fileName() : QString();
     if (!startProcess(exe, PlayerProfile::arguments(s, file, monitorIndex(screenName), ipcServer)))
         return false;
 
@@ -160,10 +163,37 @@ void PlayerController::stopMinimizeWatch()
     m_ipc = nullptr;
 }
 
+// Before 0.6.9 a run under 5 s was always taken as "handed over to a running
+// instance" and MatryoshkaV2 stayed minimized for good, also when the user
+// simply quit the player right away. MPC-HC now asks the window list instead:
+// a window of the same player left after our process ended is the instance
+// that took over the file, and MatryoshkaV2 comes back once it is closed.
+// mpv (no window enumeration) keeps the time rule.
+// A player quit before its window was seen must not minimize MatryoshkaV2
+// afterwards via the watch timeout; a taken-over instance keeps the watch.
 void PlayerController::onFinished()
 {
-    emit playerExited(int(m_runTime.elapsed() / 1000));
     emit playingChanged();
+    if (!m_playerExe.isEmpty()) {
+        if (PlayerWindow::exists(m_playerExe)) {
+            m_exitPoll.start(kWatchPollMs * 4);
+            return;
+        }
+        stopMinimizeWatch();
+        emit playbackFinished();
+    } else if (m_runTime.elapsed() >= kHandOverSeconds * 1000) {
+        stopMinimizeWatch();
+        emit playbackFinished();
+    }
+}
+
+void PlayerController::onExitPollTick()
+{
+    if (PlayerWindow::exists(m_playerExe))
+        return;
+    m_exitPoll.stop();
+    stopMinimizeWatch();
+    emit playbackFinished();
 }
 
 QString PlayerController::detectedExecutable() const

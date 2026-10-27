@@ -90,10 +90,10 @@ ApplicationWindow {
             // full-screen player would lose focus and minimize itself.
             WindowHelper.minimizeWithoutActivation(root)
         }
-        // A run of a few seconds means the file was handed to an already open
-        // player instance; the movie is still playing there, so stay minimized.
-        onPlayerExited: (seconds) => {
-            if (root.minimizedForPlayback && seconds >= 5)
+        // The player is closed (a hand-over to a running instance is waited for
+        // in PlayerController), so come back if we stepped aside for it.
+        onPlaybackFinished: {
+            if (root.minimizedForPlayback)
                 root.restoreAfterPlayback()
         }
     }
@@ -108,6 +108,7 @@ ApplicationWindow {
 
     function restoreAfterPlayback() {
         minimizedForPlayback = false
+        WindowHelper.restoreToForeground(root)
         if (pseudoFullscreen)
             enterFullscreen(fullscreenScreen)
         else

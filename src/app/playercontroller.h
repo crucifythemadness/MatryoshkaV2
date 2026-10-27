@@ -44,9 +44,10 @@ signals:
     void playingChanged();
     void message(const QString &text, bool isError);
     void playbackStarted(const QString &fileId);
-    // The player process ended. `seconds` it ran; a very short run usually
-    // means the file was handed over to an already running instance.
-    void playerExited(int seconds);
+    // Playback is over and MatryoshkaV2 should come back: the player process
+    // ended and no window of that player is left (if it handed the file to an
+    // already running instance, that window is waited for). See onFinished().
+    void playbackFinished();
     // "Minimize while playing": the player window is up (or the fallback
     // timeout passed), MatryoshkaV2 should step aside now.
     void minimizeRequested();
@@ -55,6 +56,7 @@ private:
     static constexpr int kWatchPollMs = 250;
     static constexpr int kSettleMs = 500;       // let the player go full screen first
     static constexpr int kWatchTimeoutMs = 10000;
+    static constexpr int kHandOverSeconds = 5;  // mpv: shorter runs = handed over
 
     PlayerSettings settings() const;
     static int monitorIndex(const QString &screenName);
@@ -66,6 +68,7 @@ private:
     void onWatchTick();
     void onPlayerWindowSeen();
     void stopMinimizeWatch();
+    void onExitPollTick();
 
     QPointer<AppConfig> m_config;
     QPointer<LibraryModel> m_library;
@@ -78,4 +81,7 @@ private:
     QString m_watchExe;                 // empty = no window enumeration (mpv / other OS)
     QPointer<MpvIpcWatcher> m_ipc;
     bool m_watching = false;
+
+    QString m_playerExe;                // MPC-HC file name of the running player
+    QTimer m_exitPoll;                  // waits for a taken-over player window to close
 };

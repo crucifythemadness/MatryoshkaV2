@@ -84,3 +84,32 @@ void WindowHelper::minimizeWithoutActivation(QWindow *window) const
     window->showMinimized();
 #endif
 }
+
+void WindowHelper::restoreToForeground(QWindow *window) const
+{
+    if (!window)
+        return;
+#ifdef Q_OS_WIN
+    // The window was minimized with raw ShowWindow, so restore it the same way.
+    // Windows may refuse SetForegroundWindow to a background process; joining
+    // the input queue of the current foreground thread lifts that lock.
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    const HWND foreground = GetForegroundWindow();
+    if (foreground == hwnd)
+        return;
+    const DWORD foregroundThread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+    const DWORD ownThread = GetCurrentThreadId();
+    const bool attached = foregroundThread && foregroundThread != ownThread
+                          && AttachThreadInput(ownThread, foregroundThread, TRUE);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    if (attached)
+        AttachThreadInput(ownThread, foregroundThread, FALSE);
+#else
+    window->showNormal();
+    window->raise();
+    window->requestActivate();
+#endif
+}

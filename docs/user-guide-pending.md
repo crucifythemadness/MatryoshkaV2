@@ -58,7 +58,7 @@ User-visible changes collected per milestone. The user guide itself
   * Monitor ("Same as MatryoshkaV2" or a fixed monitor), volume, MPC-HC window layout (view preset).
   * For mpv, preferred audio and subtitle languages.
   * Extra arguments, plus a live **command line preview**.
-  * *Minimize MatryoshkaV2 as soon as the player window appears* (on by default). MatryoshkaV2 waits until MPC-HC or mpv is really visible, so nothing else flashes up; if no window shows within 10 s it minimizes anyway. The window comes back when the player closes. If MPC-HC was already open and took over the movie, MatryoshkaV2 stays minimized. Turn on "Always open a new player window" to avoid that. MatryoshkaV2 steps aside without taking the focus, so the player stays in front.
+  * *Minimize MatryoshkaV2 as soon as the player window appears* (on by default). MatryoshkaV2 waits until MPC-HC or mpv is really visible, so nothing else flashes up; if no window shows within 10 s it minimizes anyway. The window comes back when the player closes. If MPC-HC was already open and took over the movie, it comes back once that MPC-HC window is closed (0.6.9). MatryoshkaV2 steps aside without taking the focus, so the player stays in front.
 * **Media Center mode** (mouse only):
   * Shows only movies on connected drives, as a poster wall. Generated posters (colour and initial) are shown until TMDB covers arrive.
   * Chips filter by quality (All, 4K, 1080p, 720p, HDR). Sort buttons: A–Z, Newest, Year, Last played. The **A–Z strip** on the right shows one letter; letters without movies are dimmed, "All" resets.
@@ -175,3 +175,7 @@ User-visible changes collected per milestone. The user guide itself
 * If a movie shows the wrong title or year, rename its folder and/or file (e.g. `Arrival (2015)` → `Arrival (2016)`) and rescan that scan folder (or **Scan all**, F5). MatryoshkaV2 recognises it as the same movie, takes the new title and year, and looks it up on TMDB again, so poster and details follow. Play count, last played and the date added are kept.
 * The same works for series: rename the show folder and rescan.
 * A match you chose yourself with **Fix match** is kept after a rename. To change it, use Fix match again.
+
+## 0.6.9 – Back after playback
+* MatryoshkaV2 now always comes back to the front when you close the player, also when you quit MPC-HC right after starting a movie (before, it stayed minimized in the taskbar).
+* If MPC-HC was already open and took over the movie, MatryoshkaV2 stays minimized while that MPC-HC window is open and comes back once you close it.
