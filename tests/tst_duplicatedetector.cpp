@@ -1,5 +1,6 @@
 #include "duplicatedetector.h"
 #include "librarystore.h"
+#include "titleparser.h"
 
 #include <QTemporaryDir>
 #include <QTest>
@@ -24,6 +25,9 @@ class TestDuplicateDetector : public QObject
 private slots:
     void movedKeepsIdentity();
     void movedNeedsSameBitrate();
+    void renamedDropsAutomaticMatch();
+    void renamedKeepsManualMatch();
+    void renamedShowDropsShowMatch();
     void duplicateGroups();
     void storeRoundTrip();
 };
@@ -52,6 +56,71 @@ void TestDuplicateDetector::movedNeedsSameBitrate()
     QList<MediaFile> found{file("new", "B.mkv", 1000, 6000, 100)};
     QCOMPARE(DuplicateDetector::matchMoved(vanished, found), 0);
     QCOMPARE(found.first().id, QStringLiteral("new"));
+}
+
+namespace {
+// A matched movie on disk, parsed like the scanner does.
+MediaFile movie(const QString &id, const QString &path, int tmdbId)
+{
+    MediaFile f = file(id, path, 1000, 5000, 7200000);
+    TitleParser::applyTo(f);
+    f.tmdbId = tmdbId;
+    if (tmdbId > 0)
+        f.tmdbCheckedAt = QDateTime(QDate(2026, 10, 1), QTime(0, 0), QTimeZone::UTC);
+    return f;
+}
+} // namespace
+
+// The user renamed "Arrival (2015)" to fix the year: the match made from the
+// wrong year must go, so TMDB matches again. History stays.
+void TestDuplicateDetector::renamedDropsAutomaticMatch()
+{
+    MediaFile old = movie("old-id", "Films/Arrival (2015)/Arrival (2015).mkv", 111);
+    old.playCount = 3;
+    QList<MediaFile> vanished{old};
+    QList<MediaFile> found{movie("new-id", "Films/Arrival (2016)/Arrival (2016).mkv", 0)};
+
+    QCOMPARE(DuplicateDetector::matchMoved(vanished, found), 1);
+    const MediaFile &f = found.first();
+    QCOMPARE(f.id, QStringLiteral("old-id"));
+    QCOMPARE(f.playCount, 3);
+    QCOMPARE(f.year, 2016);
+    QCOMPARE(f.tmdbId, 0);
+    QVERIFY(!f.tmdbCheckedAt.isValid());
+
+    // Moved without renaming (other folder, same name): the match stays.
+    QList<MediaFile> vanished2{old};
+    QList<MediaFile> found2{movie("new-id", "Archive/Arrival (2015)/Arrival (2015).mkv", 0)};
+    QCOMPARE(DuplicateDetector::matchMoved(vanished2, found2), 1);
+    QCOMPARE(found2.first().tmdbId, 111);
+    QVERIFY(found2.first().tmdbCheckedAt.isValid());
+}
+
+void TestDuplicateDetector::renamedKeepsManualMatch()
+{
+    MediaFile old = movie("old-id", "Films/Arrival (2015)/Arrival (2015).mkv", 111);
+    old.tmdbManual = true;
+    QList<MediaFile> vanished{old};
+    QList<MediaFile> found{movie("new-id", "Films/Arrival (2016)/Arrival (2016).mkv", 0)};
+
+    QCOMPARE(DuplicateDetector::matchMoved(vanished, found), 1);
+    QCOMPARE(found.first().tmdbId, 111);
+    QVERIFY(found.first().tmdbManual);
+}
+
+void TestDuplicateDetector::renamedShowDropsShowMatch()
+{
+    MediaFile old = movie("old-id", "Series/Dark (2016)/Season 01/Dark S01E01.mkv", 0);
+    old.tmdbShowId = 70523;
+    old.tmdbCheckedAt = QDateTime(QDate(2026, 10, 1), QTime(0, 0), QTimeZone::UTC);
+    QVERIFY(old.isEpisode());
+    QList<MediaFile> vanished{old};
+    QList<MediaFile> found{movie("new-id", "Series/Dark (2017)/Season 01/Dark S01E01.mkv", 0)};
+
+    QCOMPARE(DuplicateDetector::matchMoved(vanished, found), 1);
+    QCOMPARE(found.first().showYear, 2017);
+    QCOMPARE(found.first().tmdbShowId, 0);
+    QVERIFY(!found.first().tmdbCheckedAt.isValid());
 }
 
 void TestDuplicateDetector::duplicateGroups()

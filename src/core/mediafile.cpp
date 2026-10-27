@@ -130,6 +130,20 @@ void MediaFile::copyUserStateFrom(const MediaFile &old)
     }
 }
 
+void MediaFile::dropStaleTmdbMatch(const MediaFile &old)
+{
+    if (tmdbManual)
+        return;
+    // Episodes carry the show in title/year as well (TitleParser::applyTo).
+    const bool sameName = mediaType == old.mediaType && year == old.year
+                          && title.compare(old.title, Qt::CaseInsensitive) == 0;
+    if (sameName)
+        return;
+    tmdbId = 0;
+    tmdbShowId = 0;
+    tmdbCheckedAt = {};
+}
+
 void MediaFile::insertEpisodeFields(QJsonObject &o) const
 {
     o.insert("show", showTitle);

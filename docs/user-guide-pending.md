@@ -170,3 +170,8 @@ User-visible changes collected per milestone. The user guide itself
 * **Library mode › Card list** (third view button next to Table and Poster grid): one wide card per movie with a small poster, the title and year, and the quality badges (resolution, codec, HDR/DV). A ✓ after the year marks movies you have watched. The second line has aligned columns, the same on every card: **Audio** (up to four languages, then "+2" etc.), **Subtitles** (as many as fit; at least two, then "+N"), **length**, **size** and **drive**. Wider windows show more subtitle languages; with a very large font or wide side panels, long drive names are shortened with "…".
 * Click a card to show its details, double-click (or Enter) to play. The arrow keys, Page Up/Down, Home and End move the selection like in the table. Offline movies are dimmed.
 * The card list is for movies; **Series** are always shown as a table. The choice is remembered.
+
+## 0.6.8 – Fixing a title or year by renaming
+* If a movie shows the wrong title or year, rename its folder and/or file (e.g. `Arrival (2015)` → `Arrival (2016)`) and rescan that scan folder (or **Scan all**, F5). MatryoshkaV2 recognises it as the same movie, takes the new title and year, and looks it up on TMDB again, so poster and details follow. Play count, last played and the date added are kept.
+* The same works for series: rename the show folder and rescan.
+* A match you chose yourself with **Fix match** is kept after a rename. To change it, use Fix match again.

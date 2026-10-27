@@ -85,6 +85,10 @@ struct MediaFile
     // Carries what the user (or TMDB) attached to a file over to its re-read or
     // moved copy: id, history, matches and a forced kind.
     void copyUserStateFrom(const MediaFile &old);
+    // A moved file whose parsed title/year changed (the user renamed it to fix
+    // them) loses an automatic TMDB match, so it is matched again from the new
+    // name. A match chosen via "Fix match" stays.
+    void dropStaleTmdbMatch(const MediaFile &old);
 
     QJsonObject toJson() const;
     static MediaFile fromJson(const QJsonObject &json);

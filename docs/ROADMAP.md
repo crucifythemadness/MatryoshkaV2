@@ -16,6 +16,7 @@
 | – | 0.6.5 | **Wake button at start-up** (reported 2026-10-25): the Media Center Wake chip is missing when the shares are already offline at start-up | **done** |
 | – | 0.6.6 | **Media Center header** (reported 2026-10-25, 1920×1080 TV): "Last played" and the A–Z strip cut off; header now one or two rows, scrolls as a last resort | **done** |
 | – | 0.6.7 | **Card list view** (agreed 2026-10-18, done 2026-10-27): third Library view mode, one wide card per movie with title + year, badges, all audio/subtitle languages | **done** |
+| – | 0.6.8 | **Renamed folder/file** (reported 2026-10-27): a folder renamed to fix the year kept the old year after a rescan; now the old automatic TMDB match is dropped and the movie is matched again | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)

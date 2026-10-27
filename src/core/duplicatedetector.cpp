@@ -27,6 +27,7 @@ int matchMoved(QList<MediaFile> &vanished, QList<MediaFile> &found)
             f.copyUserStateFrom(old);
             if (old.mediaTypeManual)
                 TitleParser::applyTo(f);   // the forced kind needs its title fields
+            f.dropStaleTmdbMatch(old);
             consumed[it.value()] = true;
             ++moves;
             break;

@@ -417,7 +417,7 @@ The executable is found as follows. MPC-HC: the configured path, then `HKCU/HKLM
 
 ### 7.11 Moved files and duplicates (`DuplicateDetector`)
 * **Key:** size + overall bitrate + duration (bitrate/duration narrow the key only when known). No content hashing, so it costs nothing beyond the scan.
-* **Moved:** within one scan, a vanished file and a new file with the same key are paired one-to-one. The new file keeps the old id, `addedAt` and `tmdbId`.
+* **Moved:** within one scan, a vanished file and a new file with the same key are paired one-to-one. The new file keeps the old id, `addedAt`, play history and `tmdbId`. Exception (0.6.8): if the parsed title, year or kind changed (the user renamed the folder/file to fix them), an automatic TMDB match (`tmdbId`, `tmdbShowId`, `tmdbCheckedAt`) is dropped (`MediaFile::dropStaleTmdbMatch`), so `matchMissing()` after the scan matches it again from the new name. A match chosen via Fix match (`tmdbManual`) is kept.
 * **Duplicates:** files sharing a key form a group (`⧉` after the title, `dup` search, "Duplicates" chip, "Also on" in the details).
 
 ---
@@ -584,8 +584,8 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | `tst_seriesgrouper` | Grouping by title/year and by TMDB id, yearless episodes, episode order (Specials last), show id propagation, "next up" edge cases |
 | `tst_badgeclassifier` | Resolution classes incl. scope formats, codec/HDR/DV mapping, channel layouts, language normalisation |
 | `tst_searchquery` | Every token kind, language names/codes, quoted text, drive name, online/offline |
-| `tst_duplicatedetector` | Moved keeps id/tmdbId/tmdbShowId/addedAt, bitrate mismatch is not a move, duplicate groups, `library.json` round trip |
-| `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression) |
+| `tst_duplicatedetector` | Moved keeps id/tmdbId/tmdbShowId/addedAt, bitrate mismatch is not a move, renamed title/year drops an automatic match (movie and show) but keeps a manual one, duplicate groups, `library.json` round trip |
+| `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression), renamed folder + file updates the year and drops the old TMDB match (regression 0.6.8) |
 | `tst_mediainforeader` | Loads the shipped `MediaInfo.dll` (copied into the build dir), version, missing file. With `MATRYOSHKA_TEST_MKV=<file>` it also reads a real MKV |
 | `tst_playerprofile` | Exact MPC-HC and mpv command lines (defaults, all switches, `/close` only with `/play`, clamping, monitor), extra-argument splitting, settings round trip, play count persistence |
 | `tst_tmdbmatcher` | Normalisation (umlauts, punctuation, accents, &), remakes decided by year, ±1 year, rejection of similar-but-different titles, original title, cache round trip and refresh/expiry ages, TV search results (name / original_name / first_air_date) |
@@ -692,3 +692,4 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.6.5 | 2026-10-25 | Wake chip in the Media Center at start-up: `FoldersModel` sets `firstProbeDone` before emitting `statusChanged` (the chips were hidden until the second probe), and machines that answered the TCP check are remembered in `volumes.json` (`hosts.<name>.portCheck`), so a machine asleep at start-up is reported offline after ~1.5 s instead of after the 20–60 s SMB timeout 
 | 0.6.6 | 2026-10-25 | Media Center header fits every window: one or two rows depending on the space, `ChipScroller` component (horizontal scrolling with wheel/drag as a last resort), Wake chips sorted; before, a wide header (Windows scaling, large font, several Wake chips) pushed "Last played" and the A–Z strip off the right edge |
 | 0.6.7 | 2026-10-27 | Card list view mode in Library mode (`LibraryCardList`, `LibraryCard`, icon `cards.svg`): one wide card per movie with poster thumbnail, title + year, quality badges, and aligned columns for audio (up to 4 codes), subtitles (fill the free space), length, size and drive; tested at 1920×1080 with font scale 1.0–1.6; same selection model and keyboard navigation as the table; series stay a table |
+| 0.6.8 | 2026-10-27 | Renamed folder/file updates title and year (reported 2026-10-27): a moved file whose parsed title/year/kind changed drops its automatic TMDB match (`MediaFile::dropStaleTmdbMatch`, called by `DuplicateDetector::matchMoved`) and is matched again after the scan; before, the match made from the old name was carried over and its title/year were shown. Manual matches stay; id, play history and `addedAt` stay |

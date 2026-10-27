@@ -20,6 +20,7 @@ private slots:
     void reusesUnchangedAndDetectsChanges();
     void unchangedAfterJsonRoundTrip();
     void detectsMovedFile();
+    void renamedFolderUpdatesYearAndRematches();
     void keepsEntriesOfUnscannedRoots();
     void extensionFilter();
     void cancelAppliesNothing();
@@ -167,6 +168,31 @@ void TestLibraryScanner::detectsMovedFile()
     QCOMPARE(second.files.size(), 1);
     QCOMPARE(second.files.first().id, id);
     QCOMPARE(second.files.first().title, QStringLiteral("Dune"));
+}
+
+// Reported 2026-10-27: the folder was renamed to fix a wrong year, but the
+// library kept showing the old year (the TMDB match from the old name won).
+void TestLibraryScanner::renamedFolderUpdatesYearAndRematches()
+{
+    write("Arrival (2015)/Arrival (2015).mkv", 123);
+    ScanResult first = scan();
+    MediaFile &matched = first.files.first();
+    matched.tmdbId = 111;
+    matched.tmdbCheckedAt = QDateTime::currentDateTimeUtc();
+    matched.playCount = 2;
+    QVERIFY(QDir(m_dir->path()).rename("Arrival (2015)", "Arrival (2016)"));
+    QVERIFY(QFile::rename(m_dir->filePath("Arrival (2016)/Arrival (2015).mkv"),
+                          m_dir->filePath("Arrival (2016)/Arrival (2016).mkv")));
+
+    const ScanResult second = scan(first.files);
+    QCOMPARE(second.moved, 1);
+    QCOMPARE(second.files.size(), 1);
+    const MediaFile &f = second.files.first();
+    QCOMPARE(f.id, matched.id);
+    QCOMPARE(f.playCount, 2);
+    QCOMPARE(f.year, 2016);
+    QCOMPARE(f.tmdbId, 0);                  // TMDB matches it again after the scan
+    QVERIFY(!f.tmdbCheckedAt.isValid());
 }
 
 void TestLibraryScanner::keepsEntriesOfUnscannedRoots()
