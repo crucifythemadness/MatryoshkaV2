@@ -21,8 +21,7 @@ Rectangle {
     implicitHeight: content.implicitHeight + 2 * Theme.sp3
     color: Theme.surfaceContainerLow
 
-    // View modes: only the table exists today; the poster grid follows with
-    // TMDB covers (M4), the card list in version 2 (docs/ROADMAP.md).
+    // View modes: table, poster grid and card list. Series are always a table.
     component ViewModeButton: IconButton {
         property string mode
         property string label
@@ -104,7 +103,11 @@ Rectangle {
                     enabled: !root.seriesMode
                     disabledHint: qsTr("series are shown as a table; posters are in Media Center")
                 }
-                ViewModeButton { mode: "cards"; label: qsTr("Card list"); iconName: "folder"; enabled: false }
+                ViewModeButton {
+                    mode: "cards"; label: qsTr("Card list"); iconName: "cards"
+                    enabled: !root.seriesMode
+                    disabledHint: qsTr("series are shown as a table")
+                }
             }
 
             ThemedButton {

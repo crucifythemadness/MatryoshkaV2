@@ -44,7 +44,7 @@ User-visible changes collected per milestone. The user guide itself
   * Automatic scan, parallel reads for local drives and network shares (1–4), file extensions (default `mkv`).
   * MediaInfo analysis speed (Fast / Normal / Thorough) and whether to read track titles.
   * MediaInfo library status, with an option to choose another `MediaInfo.dll`.
-* **View modes:** only the table exists today. The poster grid follows with TMDB covers, the card list in version 2.
+* **View modes:** only the table exists today. The poster grid follows with TMDB covers, the card list in 0.6.7.
 * Removing a scan folder also removes its movies from the library. The files on the drive are never touched.
 
 ## M3 – Playback & Media Center
@@ -165,3 +165,8 @@ User-visible changes collected per milestone. The user guide itself
 * When the buttons at the top of the Media Center don't fit in one row (Windows display scaling, a large font size, or several **Wake** buttons), they move to two rows: the title, **Movies | Series** and the Wake buttons on top; the quality filters on the left and the sort buttons on the right below. "Last played" and the A–Z strip are no longer cut off.
 * If even that is too narrow, a group of buttons scrolls sideways: turn the mouse wheel over it or drag it. A thin bar below it shows that there is more.
 * Several Wake buttons are sorted by machine name.
+
+## 0.6.7 – Card list
+* **Library mode › Card list** (third view button next to Table and Poster grid): one wide card per movie with a small poster, the title and year, and the quality badges (resolution, codec, HDR/DV). A ✓ after the year marks movies you have watched. The second line has aligned columns, the same on every card: **Audio** (up to four languages, then "+2" etc.), **Subtitles** (as many as fit; at least two, then "+N"), **length**, **size** and **drive**. Wider windows show more subtitle languages; with a very large font or wide side panels, long drive names are shortened with "…".
+* Click a card to show its details, double-click (or Enter) to play. The arrow keys, Page Up/Down, Home and End move the selection like in the table. Offline movies are dimmed.
+* The card list is for movies; **Series** are always shown as a table. The choice is remembered.

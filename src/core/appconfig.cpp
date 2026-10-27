@@ -151,7 +151,7 @@ QJsonObject AppConfig::defaultSection(const QString &name)
         {QStringLiteral("mediainfo"),
          QJsonObject{{"parseSpeed", "normal"}, {"libraryPath", ""}, {"readTrackTitles", true}}},
         {QStringLiteral("library"),
-         QJsonObject{{"viewMode", "table"}, // "table" | "grid" (M4) | "cards" (version 2)
+         QJsonObject{{"viewMode", "table"}, // "table" | "grid" (M4) | "cards" (0.6.7)
                      {"sortKey", "title"},
                      {"sortAscending", true},
                      {"mediaType", "movie"}}}, // "movie" | "episode": the Movies / Series switch

@@ -94,6 +94,8 @@ qt_add_qml_module(matryoshkav2
         qml/MediaCenterSeriesDetail.qml
         qml/SeriesCard.qml
         qml/LibraryGrid.qml
+        qml/LibraryCardList.qml
+        qml/LibraryCard.qml
         qml/TmdbProgressLine.qml
         qml/TmdbInfo.qml
         qml/FixMatchDialog.qml
@@ -153,6 +155,7 @@ qt_add_qml_module(matryoshkav2
         resources/icons/search.svg
         resources/icons/backup.svg
         resources/icons/link.svg
+        resources/icons/cards.svg
         resources/logos/tmdb_short.svg
         resources/logos/tmdb_long.svg
         resources/logos/qt_logo.svg

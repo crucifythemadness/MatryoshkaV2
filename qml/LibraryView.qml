@@ -14,7 +14,7 @@ Item {
     property ScanController scanner
     property TmdbController tmdb
     property AppConfig appConfig
-    // "table" | "grid" ("cards" follows in version 2, see docs/ROADMAP.md).
+    // "table" | "grid" | "cards".
     // Series are always a table: their poster wall is the Media Center.
     readonly property bool seriesMode: proxy.mediaType === "episode"
     readonly property string viewMode: seriesMode ? "table"
@@ -125,9 +125,19 @@ Item {
                     onActivated: (fileId) => root.playRequested(fileId)
                 }
 
+                LibraryCardList {
+                    anchors.fill: parent
+                    anchors.margins: Theme.sp2
+                    visible: root.library.totalCount > 0 && root.viewMode === "cards"
+                    proxy: root.proxy
+                    selectedId: root.selectedId
+                    onSelectRequested: (fileId) => root.selectedId = fileId
+                    onActivated: (fileId) => root.playRequested(fileId)
+                }
+
                 LibraryTable {
                     anchors.fill: parent
-                    visible: root.library.totalCount > 0 && root.viewMode !== "grid"
+                    visible: root.library.totalCount > 0 && root.viewMode !== "grid" && root.viewMode !== "cards"
                     proxy: root.proxy
                     appConfig: root.appConfig
                     fullscreenLayout: root.fullscreenLayout

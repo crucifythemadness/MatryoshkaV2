@@ -15,12 +15,10 @@
 | – | 0.6.4 | **About Qt** (requested 2026-10-25): Qt's About Qt information as a page of the About dialog | **done** |
 | – | 0.6.5 | **Wake button at start-up** (reported 2026-10-25): the Media Center Wake chip is missing when the shares are already offline at start-up | **done** |
 | – | 0.6.6 | **Media Center header** (reported 2026-10-25, 1920×1080 TV): "Last played" and the A–Z strip cut off; header now one or two rows, scrolls as a last resort | **done** |
+| – | 0.6.7 | **Card list view** (agreed 2026-10-18, done 2026-10-27): third Library view mode, one wide card per movie with title + year, badges, all audio/subtitle languages | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)
-### Card list view (version 2)
-Agreed 2026-10-18: Library mode gets a third view mode, a **card list**. It shows one wider row per movie with title and year, badges as chips, and audio/subtitle languages on a second line. The setting (`library.viewMode = "cards"`) and the disabled toolbar button exist since M2; only the view itself is missing.
-
 ### Other ideas
 * More container formats (MP4, AVI, M2TS) – the scanner's extension list is configurable from M2 on.
 * SQLite library store behind the `ILibraryStore` interface if the JSON library grows too large.
