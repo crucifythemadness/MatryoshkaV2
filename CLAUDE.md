@@ -54,9 +54,10 @@ build/iconbake/matryoshka-iconbake resources/icons/matryoshka.svg resources/app.
   * volumeid (+ `_win`/`_linux`), volumeregistry, volumemonitor
   * mediafile, mediainforeader, languages, badgeclassifier, titleparser, libraryentry, searchquery, duplicatedetector, librarystore, libraryscanner
   * playerprofile (MPC-HC / mpv command lines, player detection), mpvipcwatcher (mpv IPC: "window is up")
+  * instancechannel: single instance per data folder (local socket next to `instance.lock`), `--mediacenter`
   * tmdbcache, tmdbmatcher, tmdbclient, tmdbservice (+ `_fetch`): TMDB pipeline
   * backuparchive (+ backuprestore.cpp, `_p.h`): backup ZIP, inspect/extract, `PendingRestore` (applied in main.cpp at start-up)
-* `src/app/`: main.cpp, qmlforeign.h, BuildInfo, WindowHelper, FoldersModel, LibraryModel (+ librarydetails.cpp), LibraryFilterProxy, ScanController, MediaInfoStatus, PlayerController, playerwindow (+ `_win`/`_other`: is the player window visible), TmdbController, BackupRestoreController.
+* `src/app/`: main.cpp, qmlforeign.h, BuildInfo, WindowHelper, MediaKeyFilter (Windows media app commands → key events), PointerHider (hides the pointer while keys or a remote are used), FoldersModel, LibraryModel (+ librarydetails.cpp), LibraryFilterProxy, ScanController, MediaInfoStatus, PlayerController, playerwindow (+ `_win`/`_other`: is the player window visible), TmdbController, BackupRestoreController.
 * `third_party/mediainfo/`: the shipped `MediaInfo.dll` (26.10, BSD-2). It is copied into the build dir by CMake and into `deploy-win64` by the deploy script. On Linux, `libmediainfo.so.0` comes from Ubuntu and is bundled by `docker/bundle-linux.sh`.
 * `third_party/miniz/`: miniz (MIT, unmodified, from Topaz) for backup ZIPs.
 * `docker/`: `Dockerfile.linux` (Ubuntu 24.04 + Qt 6.10.2 via aqtinstall), `bundle-linux.sh`, `verify-linux-package.sh`. `packaging/`: READMEs, license notices, Linux launcher + menu-entry script, `windows/matryoshkav2.iss` (Inno Setup; never change its AppId).

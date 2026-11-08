@@ -1,7 +1,11 @@
 #include "appinfo.h"
 #include "backuparchive.h"
 #include "backuprestorecontroller.h"
+#include "instancechannel.h"
+#include "mediakeyfilter.h"
+#include "pointerhider.h"
 #include "paths.h"
+#include "qmlforeign.h"
 
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -50,6 +54,12 @@ int main(int argc, char *argv[])
     // independent of the executable's file name.
     app.setApplicationName(AppInfo::name());
     app.setApplicationVersion(AppInfo::version());
+    // Separate Play / Pause buttons of a remote arrive as WM_APPCOMMAND only.
+    MediaKeyFilter mediaKeys;
+    app.installNativeEventFilter(&mediaKeys);
+    // Remote in charge: no pointer, no hover highlights (see pointerhider.h).
+    PointerHider pointerHider;
+    app.installEventFilter(&pointerHider);
 #ifndef Q_OS_WIN
     // Windows takes the icon from app.rc; Linux needs it at run time.
     app.setWindowIcon(QIcon(kResourceRoot + QStringLiteral("icons/matryoshka.png")));
@@ -58,7 +68,20 @@ int main(int argc, char *argv[])
 
     // Declared before the engine: released only after everything has saved.
     QLockFile instanceLock(Paths::dataDir() + QStringLiteral("/instance.lock"));
-    applyPendingRestore(instanceLock, app.arguments().contains(BackupRestoreController::kFinishRestoreArg));
+    const bool afterRestore = app.arguments().contains(BackupRestoreController::kFinishRestoreArg);
+    applyPendingRestore(instanceLock, afterRestore);
+
+    // One instance per data folder: a second start (e.g. the remote's hotkey
+    // pressed again) brings the running one to the front and ends here. After
+    // "Restore and restart" the old instance is quitting, so never hand over to
+    // it. If the running instance does not answer (hung, or a version before
+    // 0.6.12), start anyway as before.
+    InstanceChannel channel(Paths::dataDir(), app.arguments());
+    if (instanceLock.isLocked())
+        channel.listen();
+    else if (!afterRestore && channel.forwardToRunning())
+        return 0;
+    InstanceChannelForeign::s_singletonInstance = &channel;
 
     loadBundledFonts();
     // "Basic" is the most customisable style: every control is themed via Theme.qml.

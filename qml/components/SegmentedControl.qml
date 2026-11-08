@@ -11,6 +11,8 @@ Rectangle {
     property string value
     property real segmentHeight: Theme.controlHeight
     property int fontSize: Theme.labelXl
+    // Segment with the remote / keyboard focus ring (Media Center header); "" = none.
+    property string keyFocusValue: ""
 
     signal activated(string value)
 
@@ -42,6 +44,8 @@ Rectangle {
                 background: Rectangle {
                     radius: Theme.radiusMd
                     color: segment.active ? Theme.primaryContainer : segment.hovered ? Theme.p10 : "transparent"
+                    border.color: Theme.focusRing
+                    border.width: root.keyFocusValue === segment.modelData.value ? Theme.focusRingWidth : 0
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                 }
                 contentItem: Row {

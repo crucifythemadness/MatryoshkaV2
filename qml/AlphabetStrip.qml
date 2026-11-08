@@ -8,6 +8,7 @@ Rectangle {
 
     property var proxy   // LibraryFilterProxy or SeriesFilterProxy: anything with `initial`
     property var available: []
+    property string keyLetter: ""   // letter with the remote / keyboard focus ring; "" = none
 
     readonly property var letters: ["★"].concat("#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))
 
@@ -37,6 +38,8 @@ Rectangle {
                     height: width
                     radius: width / 2
                     color: cell.active ? Theme.primaryContainer : hover.hovered && cell.enabledLetter ? Theme.p20 : "transparent"
+                    border.color: Theme.focusRing
+                    border.width: root.keyLetter === cell.modelData ? Theme.focusRingWidthSm : 0
                 }
                 Text {
                     anchors.centerIn: parent

@@ -3,7 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Detail overlay of Media Center mode. Close with the X, a click outside the
-// panel or the right mouse button (the "back" gesture on the sofa).
+// panel or the right mouse button (the "back" gesture on the sofa). Keyboard /
+// remote: Enter or Play plays, Backspace or Esc closes.
 Item {
     id: root
 
@@ -23,9 +24,19 @@ Item {
     }
 
     signal playRequested(string fileId)
+    signal closed()
 
-    function openFor(id) { fileId = id }
-    function close() { fileId = "" }
+    function openFor(id) { fileId = id; forceActiveFocus() }
+    function close() { fileId = ""; closed() }
+
+    Keys.onPressed: (event) => {
+        if (WindowHelper.isPlayKey(event.key, event.modifiers)) playRequested(fileId)
+        else switch (event.key) {
+        case Qt.Key_Escape: case Qt.Key_Backspace: case Qt.Key_Back: close(); break
+        case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Select: case Qt.Key_Space: playRequested(fileId); break
+        }
+        event.accepted = true   // no key moves the poster wall behind the overlay
+    }
 
     visible: opacity > 0
     opacity: fileId ? 1 : 0
@@ -224,11 +235,15 @@ Item {
                         implicitWidth: Theme.fs(260)
                         implicitHeight: Theme.fs(68)
                         hoverEnabled: true
+                        focusPolicy: Qt.NoFocus   // the overlay keeps the keys
                         onClicked: root.playRequested(root.fileId)
                         background: Rectangle {
                             radius: height / 2
                             color: playButton.down ? Theme.primary : playButton.hovered ? "#B794FF" : Theme.primaryContainer
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            // Enter plays: the ring shows the remote's OK button where it goes.
+                            border.color: Theme.focusRing
+                            border.width: root.activeFocus ? Theme.focusRingWidth : 0
                         }
                         contentItem: Text {
                             text: "▶   " + qsTr("Play")

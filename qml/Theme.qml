@@ -114,6 +114,14 @@ QtObject {
     readonly property int controlHeight: fs(34)
     readonly property int iconSize: fs(18)
 
+    // ── Keyboard / remote focus (Media Center) ───────────────────────────
+    // Light ring on the purple Play/Continue buttons; poster cards reuse their
+    // primary hover outline, lifted like on hover.
+    readonly property color focusRing: fgSurface
+    readonly property int focusRingWidth: fs(4)
+    // Header chips, Movies/Series and the A-Z strip (remote: TV-style areas).
+    readonly property int focusRingWidthSm: fs(3)
+
     // ── Animation ────────────────────────────────────────────────────────
     readonly property int animFast: 120
     readonly property int animNormal: 200

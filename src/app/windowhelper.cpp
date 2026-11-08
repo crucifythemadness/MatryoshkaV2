@@ -1,6 +1,7 @@
 #include "windowhelper.h"
 
 #include <QGuiApplication>
+#include <QKeySequence>
 #include <QScreen>
 
 #ifdef Q_OS_WIN
@@ -112,4 +113,31 @@ void WindowHelper::restoreToForeground(QWindow *window) const
     window->raise();
     window->requestActivate();
 #endif
+}
+
+QString WindowHelper::keyName(int key, int modifiers) const
+{
+    switch (key) {
+    case Qt::Key_Control: case Qt::Key_Shift: case Qt::Key_Alt: case Qt::Key_Meta:
+    case Qt::Key_AltGr: case Qt::Key_unknown: case 0:
+        return {};
+    default:
+        break;
+    }
+    // Keypad is not a modifier anyone teaches a remote; it would only add noise.
+    const auto mods = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
+    const QString name = QKeySequence(QKeyCombination(mods, Qt::Key(key))).toString(QKeySequence::NativeText);
+    return name.isEmpty() ? QStringLiteral("0x%1").arg(key, 0, 16) : name;
+}
+
+bool WindowHelper::isPlayKey(int key, int modifiers) const
+{
+    switch (key) {
+    case Qt::Key_MediaPlay: case Qt::Key_MediaTogglePlayPause: case Qt::Key_Play:
+        return true;
+    case Qt::Key_P:
+        return (Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier) == Qt::ControlModifier;
+    default:
+        return false;
+    }
 }

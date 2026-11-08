@@ -7,6 +7,7 @@ AbstractButton {
 
     property bool active: false
     property int fontSize: Theme.fs(16)
+    property bool keyFocus: false   // remote / keyboard focus (Media Center header)
 
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
@@ -17,8 +18,8 @@ AbstractButton {
     background: Rectangle {
         radius: height / 2
         color: chip.active ? Theme.primaryContainer : chip.hovered ? Theme.p10 : Theme.surfaceContainer
-        border.width: 1
-        border.color: chip.active ? Theme.primaryContainer : Theme.outlineVariant
+        border.width: chip.keyFocus ? Theme.focusRingWidth : 1
+        border.color: chip.keyFocus ? Theme.focusRing : chip.active ? Theme.primaryContainer : Theme.outlineVariant
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
     contentItem: Text {

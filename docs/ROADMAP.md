@@ -18,6 +18,15 @@
 | – | 0.6.7 | **Card list view** (agreed 2026-10-18, done 2026-10-27): third Library view mode, one wide card per movie with title + year, badges, all audio/subtitle languages | **done** |
 | – | 0.6.8 | **Renamed folder/file** (reported 2026-10-27): a folder renamed to fix the year kept the old year after a rescan; now the old automatic TMDB match is dropped and the movie is matched again | **done** |
 | – | 0.6.9 | **Back after playback** (reported 2026-10-27): MatryoshkaV2 stayed minimized after MPC-HC was quit early; now it always comes back when the player is closed | **done** |
+| – | 0.6.10 | **About dialog click-through** (reported 2026-11-07): a click on the TMDB logo selected the movie behind the dialog | **done** |
+| – | 0.6.11 | **Keyboard / remote control** (requested 2026-11-07): Media Center fully usable with keys (FLIRC IR receiver), key map in About › Remote control | **done** |
+| – | 0.6.12 | **Start from the remote** (requested 2026-11-07): single instance, `--mediacenter`, installer hotkey Ctrl+Alt+M | **done** |
+| – | 0.6.13 | **Remote test feedback** (reported 2026-11-08): Library keys after switching from the Media Center, Media Center desktop shortcut option, TV-style areas (header, A–Z strip), separate Play / Pause buttons, key test in About › Remote control, start hotkey Ctrl+Shift+F9, gear redrawn, Settings before About | **done** |
+| – | 0.6.14 | **Key map trimmed** (requested 2026-11-08): Exit, Info, Menu, FF/REW, Volume, Channel rows removed; Ctrl+P for Play/Pause, Ctrl+Shift+% for Stop | **done** |
+| – | 0.6.15 | **Pointer hides** (requested 2026-11-08): after 3 s without mouse movement or on a key press; hover highlights cleared, the mouse takes over again when moved | **done** |
+| – | 0.6.16 | **Season choice with the remote** (reported 2026-11-08): Tab and Up/Down reach the season chips of a show | **done** |
+| – | 0.6.17 | **Stop key** (requested 2026-11-08): Ctrl+Shift+S instead of Ctrl+Shift+% (assignable in MPC-HC) | **done** |
+| – | 0.6.18 | **Installer restart offer** (requested 2026-11-08): restart choice on the last page when the remote hotkey entry is installed | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)

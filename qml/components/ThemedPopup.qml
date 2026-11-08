@@ -24,6 +24,10 @@ Popup {
         radius: Theme.radiusLg
         border.color: Theme.outlineVariant
         border.width: 1
+        // Ends every press inside the dialog here. Pointer handlers (TapHandler)
+        // in the content only grab passively; without this their press travels
+        // on to the view behind the dialog and selects a movie there.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     }
 
     enter: Transition {

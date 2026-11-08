@@ -34,6 +34,12 @@ public:
     // Counterpart after playback: un-minimizes and brings the window to the
     // front even though the player, not MatryoshkaV2, had the foreground last.
     Q_INVOKABLE void restoreToForeground(QWindow *window) const;
+    // Readable name of a key press for the key test of About > Remote control,
+    // e.g. "Ctrl+Shift+F9" or "Media Play"; "" for a lone modifier key.
+    Q_INVOKABLE QString keyName(int key, int modifiers) const;
+    // Play in the Media Center: the media keys, and Ctrl+P for receivers whose
+    // remote profile sends that instead (FLIRC's Play and Pause buttons).
+    Q_INVOKABLE bool isPlayKey(int key, int modifiers) const;
 
 signals:
     void screensChanged();

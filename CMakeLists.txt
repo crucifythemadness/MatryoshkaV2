@@ -56,6 +56,8 @@ qt_add_qml_module(matryoshkav2
         src/app/qmlforeign.h
         src/app/buildinfo.h src/app/buildinfo.cpp
         src/app/windowhelper.h src/app/windowhelper.cpp
+        src/app/mediakeyfilter.h src/app/mediakeyfilter.cpp
+        src/app/pointerhider.h src/app/pointerhider.cpp
         src/app/foldersmodel.h src/app/foldersmodel.cpp src/app/folderswake.cpp
         src/app/librarymodel.h src/app/librarymodel.cpp src/app/librarydetails.cpp src/app/libraryshows.cpp src/app/libraryremap.cpp
         src/app/libraryfilterproxy.h src/app/libraryfilterproxy.cpp
@@ -103,6 +105,7 @@ qt_add_qml_module(matryoshkav2
         qml/TmdbSettingsPage.qml
         qml/TmdbAttribution.qml
         qml/AboutDialog.qml
+        qml/RemoteKeysPage.qml
         qml/BackupDialog.qml
         qml/RestoreDialog.qml
         qml/BackupSettingsPage.qml

@@ -14,6 +14,9 @@ Item {
     required property int episodeCount
     required property int unwatchedCount
 
+    property bool keyFocus: false   // keyboard / remote: looks like hover
+    readonly property bool lifted: hover.hovered || keyFocus
+
     signal clicked()
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
@@ -22,8 +25,8 @@ Item {
     Item {
         anchors.fill: parent
         anchors.margins: Theme.sp3
-        scale: hover.hovered ? 1.05 : 1.0
-        z: hover.hovered ? 1 : 0
+        scale: root.lifted ? 1.05 : 1.0
+        z: root.lifted ? 1 : 0
         opacity: root.online ? 1 : 0.55
         Behavior on scale { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
@@ -45,13 +48,13 @@ Item {
             }
         }
 
-        Rectangle { // hover outline
+        Rectangle { // hover / focus outline
             anchors.fill: poster
             radius: Theme.radiusLg
             color: "transparent"
             border.width: 3
             border.color: Theme.primary
-            opacity: hover.hovered ? 1 : 0
+            opacity: root.lifted ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         }
 

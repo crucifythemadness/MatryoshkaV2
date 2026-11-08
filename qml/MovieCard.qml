@@ -2,7 +2,8 @@ import QtQuick
 
 // One movie as a poster card: Media Center poster wall and the Library mode
 // poster grid. The whole card is the click target; hover lifts it and shows a
-// play hint. `selectable` (Library grid) adds a selection frame.
+// play hint. `selectable` (Library grid) adds a selection frame. `keyFocus`
+// (Media Center keyboard / remote) looks like hover.
 Item {
     id: root
 
@@ -17,6 +18,8 @@ Item {
 
     property bool selectable: false
     property bool selected: false
+    property bool keyFocus: false
+    readonly property bool lifted: hover.hovered || keyFocus
 
     signal clicked()
     signal doubleClicked()
@@ -31,8 +34,8 @@ Item {
         id: lift
         anchors.fill: parent
         anchors.margins: Theme.sp3
-        scale: hover.hovered ? 1.05 : 1.0
-        z: hover.hovered ? 1 : 0
+        scale: root.lifted ? 1.05 : 1.0
+        z: root.lifted ? 1 : 0
         opacity: root.online ? 1 : 0.55
         Behavior on scale { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
@@ -62,7 +65,7 @@ Item {
                 color: Qt.rgba(0, 0, 0, 0.55)
                 border.color: Theme.primary
                 border.width: 2
-                opacity: hover.hovered && !root.selectable ? 1 : 0
+                opacity: root.lifted && !root.selectable ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
                 Text {
                     anchors.centerIn: parent
@@ -80,7 +83,7 @@ Item {
             color: "transparent"
             border.width: 3
             border.color: Theme.primary
-            opacity: hover.hovered || root.selected ? 1 : 0
+            opacity: root.lifted || root.selected ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         }
 

@@ -41,6 +41,15 @@ Item {
     onFullscreenLayoutChanged: applyLayout()
     Component.onCompleted: applyLayout()
 
+    // After switching over from the Media Center (remote: Red = Ctrl+1) the keys
+    // go to the visible list, so the arrows move the selection and the details
+    // pane follows. Nothing else in the Library takes part in key navigation.
+    function focusList() {
+        if (viewMode === "grid") libraryGrid.forceActiveFocus()
+        else if (viewMode === "cards") libraryCards.forceActiveFocus()
+        else libraryTable.focusList()
+    }
+
     // The details must always belong to a listed movie: when a search or filter
     // hides the selected one, the first match takes its place. Deferred so the
     // check runs once after a filter change, not for every removed row range.
@@ -116,6 +125,7 @@ Item {
                 Layout.fillHeight: true
 
                 LibraryGrid {
+                    id: libraryGrid
                     anchors.fill: parent
                     anchors.margins: Theme.sp2
                     visible: root.library.totalCount > 0 && root.viewMode === "grid"
@@ -126,6 +136,7 @@ Item {
                 }
 
                 LibraryCardList {
+                    id: libraryCards
                     anchors.fill: parent
                     anchors.margins: Theme.sp2
                     visible: root.library.totalCount > 0 && root.viewMode === "cards"
@@ -136,6 +147,7 @@ Item {
                 }
 
                 LibraryTable {
+                    id: libraryTable
                     anchors.fill: parent
                     visible: root.library.totalCount > 0 && root.viewMode !== "grid" && root.viewMode !== "cards"
                     proxy: root.proxy

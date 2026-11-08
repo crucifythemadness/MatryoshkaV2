@@ -22,6 +22,7 @@ qt_add_library(matryoshka_core STATIC
     libraryscanner.h libraryscanner.cpp
     playerprofile.h playerprofile.cpp
     mpvipcwatcher.h mpvipcwatcher.cpp
+    instancechannel.h instancechannel.cpp
     tmdbcache.h tmdbcache.cpp
     tmdbshowcache.h tmdbshowcache.cpp
     tmdbmatcher.h tmdbmatcher.cpp

@@ -66,14 +66,14 @@ Rectangle {
         Item { Layout.fillWidth: true }
 
         IconButton {
-            iconName: "info"
-            tooltip: qsTr("About MatryoshkaV2 (F1)")
-            onClicked: root.aboutRequested()
-        }
-        IconButton {
             iconName: "settings"
             tooltip: qsTr("Settings (Ctrl+,)")
             onClicked: root.settingsRequested()
+        }
+        IconButton {
+            iconName: "info"
+            tooltip: qsTr("About MatryoshkaV2 (F1)")
+            onClicked: root.aboutRequested()
         }
         IconButton {
             iconName: root.fullscreen ? "windowed" : "fullscreen"

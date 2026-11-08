@@ -16,6 +16,9 @@ ApplicationWindow {
     property bool pseudoFullscreen: false
     property string fullscreenScreen: ""
     property string mode: "library"          // "library" | "mediacenter"
+    // Coming back from the Media Center (e.g. the remote's Red button) the keys
+    // go to the Library's list, so the arrows browse the details there too.
+    onModeChanged: if (mode === "library") Qt.callLater(libraryView.focusList)
     property bool layoutSettled: false
 
     title: BuildInfo.name
@@ -180,11 +183,30 @@ ApplicationWindow {
             saveGeometryTimer.restart()
     }
 
+    // A second start (Start menu, the remote's hotkey) reached this instance.
+    // "--mediacenter" means: sofa use, so Media Center in full screen.
+    function activateFromOutside(mediaCenter) {
+        if (mediaCenter) {
+            mode = "mediacenter"
+            if (!pseudoFullscreen && supportsFullscreen(currentScreenName()))
+                enterFullscreen(currentScreenName())
+        }
+        WindowHelper.restoreToForeground(root)
+        root.raise()
+        root.requestActivate()
+    }
+
+    Connections {
+        target: InstanceChannel
+        function onActivationRequested(mediaCenter) { root.activateFromOutside(mediaCenter) }
+    }
+
     Component.onCompleted: {
         MediaInfoStatus.load(appConfig.sectionValue("mediainfo", "libraryPath"))
-        mode = appConfig.startMode
+        const remoteStart = InstanceChannel.startInMediaCenter
+        mode = remoteStart ? "mediacenter" : appConfig.startMode
         const screenName = savedScreenName()
-        if (!appConfig.startFullscreen) {
+        if (!appConfig.startFullscreen && !remoteStart) {
             enterWindowed()
         } else if (supportsFullscreen(screenName)) {
             enterFullscreen(screenName)
@@ -226,6 +248,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; onActivated: root.mode = "mediacenter" }
     Shortcut { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
     Shortcut { sequence: "F1"; onActivated: aboutDialog.open() }
+    Shortcut { sequence: "Shift+F1"; onActivated: aboutDialog.openPage("remote") }
 
     // ── Content ──────────────────────────────────────────────────────────
     ColumnLayout {
@@ -250,6 +273,7 @@ ApplicationWindow {
             currentIndex: root.mode === "library" ? 0 : 1
 
             LibraryView {
+                id: libraryView
                 foldersModel: foldersModel
                 library: libraryModel
                 proxy: libraryProxy

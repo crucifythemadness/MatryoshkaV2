@@ -125,6 +125,8 @@ Item {
         return up.length > 3 ? up.slice(0, 3).join(" ") + " +" + (up.length - 3) : up.join(" ")
     }
 
+    function focusList() { list.forceActiveFocus() }   // LibraryView.focusList
+
     function selectRow(row) {
         if (list.count === 0) return
         row = Math.max(0, Math.min(list.count - 1, row))

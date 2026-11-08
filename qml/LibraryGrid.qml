@@ -28,6 +28,32 @@ GridView {
 
     readonly property int columns: Math.max(2, Math.floor(width / Theme.fs(180)))
 
+    // Keys like the table and card list (also for a remote after switching
+    // over from the Media Center): arrows, Page Up/Down, Home/End, Enter plays.
+    function selectIndex(index) {
+        if (count === 0) return
+        selectRequested(proxy.idAt(Math.max(0, Math.min(count - 1, index))))
+    }
+    keyNavigationEnabled: false // keys go through selectIndex()
+    Keys.onPressed: (event) => {
+        const page = columns * Math.max(1, Math.floor(height / cellHeight))
+        const row = proxy.rowOfId(selectedId)
+        const from = (step) => selectIndex(row < 0 ? 0 : row + step)   // nothing selected: the first
+        switch (event.key) {
+        case Qt.Key_Left: from(-1); break
+        case Qt.Key_Right: from(1); break
+        case Qt.Key_Up: from(-columns); break
+        case Qt.Key_Down: from(columns); break
+        case Qt.Key_PageUp: from(-page); break
+        case Qt.Key_PageDown: from(page); break
+        case Qt.Key_Home: selectIndex(0); break
+        case Qt.Key_End: selectIndex(count - 1); break
+        case Qt.Key_Return: case Qt.Key_Enter: if (selectedId) activated(selectedId); break
+        default: return
+        }
+        event.accepted = true
+    }
+
     model: proxy
     clip: true
     cellWidth: Math.floor(width / columns)

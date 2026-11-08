@@ -6,17 +6,48 @@ import QtQuick.Layouts
 // build date, Qt, compiler, system, license), plus the TMDB notice the TMDB
 // terms require. "About the developers" switches to the people and tools,
 // "About Qt" to the facts of Qt's own About Qt box (QMessageBox::aboutQt is a
-// Widgets dialog; this app is QML only).
+// Widgets dialog; this app is QML only). "Remote control" lists the keys for
+// an IR remote with a FLIRC receiver (RemoteKeysPage).
 ThemedPopup {
     id: root
 
-    property string page: "about"   // "about" | "developers" | "qt"
+    property string page: "about"   // "about" | "developers" | "qt" | "remote"
+    property string startPage: "about"
+
+    // Opens on a given page; a plain open() always starts on "about".
+    function openPage(name) { startPage = name; open() }
 
     title: page === "developers" ? qsTr("About the developers")
          : page === "qt" ? qsTr("About Qt")
+         : page === "remote" ? qsTr("Remote control & keys")
          : qsTr("About %1").arg(BuildInfo.name)
-    width: Math.min(Theme.fs(600), parent ? parent.width - 2 * Theme.sp8 : Theme.fs(600))
-    onAboutToShow: page = "about"
+    // The key table needs four columns, so that page is wider.
+    readonly property int preferredWidth: Theme.fs(page === "remote" ? 980 : 600)
+    width: Math.min(preferredWidth, parent ? parent.width - 2 * Theme.sp8 : preferredWidth)
+    onAboutToShow: page = startPage
+    onClosed: startPage = "about"
+
+    // Remote control: Back returns to the first page, arrows and Page Up/Down
+    // scroll the long pages (Esc closes, as in every dialog).
+    // `pages` scrolls by 90 % of the visible height, `px` by pixels.
+    function scrollBy(px, pages) {
+        const f = page === "remote" ? remotePage : page === "qt" ? qtPage : null
+        if (!f) return
+        const dy = px + pages * f.height * 0.9
+        f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, f.contentY + dy))
+    }
+    Shortcut { enabled: root.opened && root.page !== "about"; sequences: ["Backspace", "Back"]; onActivated: root.page = "about" }
+    Shortcut { enabled: root.opened; sequence: "Down"; onActivated: root.scrollBy(Theme.fs(60), 0) }
+    Shortcut { enabled: root.opened; sequence: "Up"; onActivated: root.scrollBy(-Theme.fs(60), 0) }
+    Shortcut { enabled: root.opened; sequence: "PgDown"; onActivated: root.scrollBy(0, 1) }
+    Shortcut { enabled: root.opened; sequence: "PgUp"; onActivated: root.scrollBy(0, -1) }
+    // OK on the remote page starts the key test at its top.
+    Shortcut {
+        enabled: root.opened && root.page === "remote" && !remoteKeys.testing
+        sequences: ["Return", "Enter", "Select"]
+        onActivated: { remotePage.contentY = 0; remoteKeys.startTest() }
+    }
+    onPageChanged: if (remoteKeys.testing) remoteKeys.stopTest()
 
     component Fact: Text {
         font.family: Theme.fontFamilyBody
@@ -51,10 +82,16 @@ ThemedPopup {
             text: link.url
             font.family: Theme.fontFamilyBody
             font.pixelSize: Theme.titleMd
-            color: linkHover.hovered ? Theme.fgSurface : Theme.primary
-            font.underline: linkHover.hovered
-            HoverHandler { id: linkHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: Qt.openUrlExternally(link.url) }
+            color: linkArea.containsMouse ? Theme.fgSurface : Theme.primary
+            font.underline: linkArea.containsMouse
+            // MouseArea, not TapHandler: the click must not reach the Library behind.
+            MouseArea {
+                id: linkArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Qt.openUrlExternally(link.url)
+            }
         }
     }
     component DeveloperCard: Rectangle {
@@ -246,9 +283,32 @@ ThemedPopup {
             }
         }
 
+        // ── Remote control & keys ────────────────────────────────────────
+        Flickable {
+            id: remotePage
+            visible: root.page === "remote"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(contentHeight, root.parent ? root.parent.height - Theme.fs(220) : contentHeight)
+            contentHeight: remoteKeys.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            RemoteKeysPage {
+                id: remoteKeys
+                width: remotePage.width - Theme.sp4
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.sp2
+            ThemedButton {
+                visible: root.page === "about"
+                text: qsTr("Remote control")
+                variant: "secondary"
+                onClicked: root.page = "remote"
+            }
             ThemedButton {
                 visible: root.page === "about"
                 text: qsTr("About the developers")

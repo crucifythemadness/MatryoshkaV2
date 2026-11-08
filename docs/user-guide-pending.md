@@ -179,3 +179,48 @@ User-visible changes collected per milestone. The user guide itself
 ## 0.6.9 – Back after playback
 * MatryoshkaV2 now always comes back to the front when you close the player, also when you quit MPC-HC right after starting a movie (before, it stayed minimized in the taskbar).
 * If MPC-HC was already open and took over the movie, MatryoshkaV2 stays minimized while that MPC-HC window is open and comes back once you close it.
+
+## 0.6.10 – Clicks no longer go through the About dialog
+* Clicking the TMDB logo or a link in the **About** dialog no longer also selects the movie behind the dialog.
+
+## 0.6.11 – Media Center with the keyboard or a remote control
+* The Media Center can now be used without a mouse: with the keyboard, or with any IR remote and a **FLIRC USB receiver** (FLIRC turns remote buttons into key presses).
+* **Poster wall:** the arrow keys move a frame from poster to poster (the first key press only shows the frame), **Page Up/Down** scroll a screen, **Home/End** jump to the first/last poster. **Enter** opens the details, **Play/Pause** (media key) plays the movie, or the next episode of a show, at once. **Tab** switches between Movies and Series, **F3** changes the sort order. A letter or digit key works like the A–Z strip; **Backspace** or **Esc** shows everything again. The frame disappears when you move the mouse.
+* **Movie details:** **Enter** or **Play** plays (the Play button has a light ring), **Backspace** or **Esc** closes.
+* **Show details:** **Up/Down** move between the Continue button and the episodes, **Left/Right** or **Page Up/Down** change the season, **Enter** or **Play** plays, **W** marks the episode watched/unwatched, **Backspace** or **Esc** closes.
+* **About › Remote control** (or **Shift+F1**) shows which key to teach each remote button in the FLIRC program, and what it does in MatryoshkaV2 and in the player. Suggested map: arrows, OK = Enter, Back = Backspace, Exit = Esc, Play, Pause (or one Play/Pause button), Stop, FF/Rewind = Media Next/Previous, volume keys, Channel +/− = Page Up/Down, Red = Ctrl+1, Green = Ctrl+2, Yellow = Tab, Blue = F3, Menu = F11, Info = F1, a spare button = W, Home/TV = Ctrl+Shift+F9.
+
+## 0.6.12 – Start MatryoshkaV2 from the remote control
+* Only one MatryoshkaV2 runs at a time. Starting it again (Start menu, desktop icon, remote) brings the open window to the front instead of opening a second one.
+* The installer adds a Start menu entry **MatryoshkaV2 Media Center** with the shortcut key **Ctrl+Shift+F9** (option "Start menu entry … for a remote control", on by default). Windows starts it from any program: teach a remote button (e.g. Home) **Ctrl+Shift+F9** in the FLIRC program. MatryoshkaV2 then opens in the Media Center in full screen, or, if it is already running, comes to the front in the Media Center.
+* Portable ZIP: create a shortcut to `MatryoshkaV2.exe` yourself, add ` --mediacenter` to the target, put it on the desktop or in the Start menu, and set a shortcut key in its properties.
+* Linux: assign a keyboard shortcut to `matryoshkav2 --mediacenter` in the desktop's settings.
+* FLIRC can also wake the computer from sleep with the remote's power button (see the FLIRC documentation).
+
+## 0.6.13 – Remote control: header and A–Z strip, Play and Pause, key test, new start key
+* **Header and A–Z strip with the remote:** on the poster wall, **Up** in the top row moves a ring into the header (Movies, Series, Wake, quality and sort buttons): **Left/Right** move along it, **OK** chooses, **Down** or **Back** returns to the posters. **Right** in the last column moves to the A–Z strip: **Up/Down** pick a letter, **OK** filters, **Left** or **Back** returns. **Tab** (the Yellow button) goes posters → header → A–Z strip → posters, **Shift+Tab** backwards. Movies/Series is now switched in the header.
+* Remotes with **separate Play and Pause buttons** (e.g. RC6 remotes with FLIRC) now work: **Play** plays the poster or episode, **Pause** is for the player. Remotes with one Play/Pause button work as before.
+* **Key test:** in **About › Remote control**, press **OK** (Enter) or click the box at the top, then press remote buttons: it shows which key arrived (e.g. "Media Play", "Ctrl+Shift+F9"). Handy while teaching the buttons in the FLIRC program. **Esc** ends the test, or it ends by itself after 10 seconds without a key.
+* The Start menu entry **MatryoshkaV2 Media Center** now has the shortcut key **Ctrl+Shift+F9** instead of Ctrl+Alt+M (which did not work on every PC). Teach the remote's Home button Ctrl+Shift+F9 in FLIRC. Installing the update changes the existing entry.
+* **Library with the remote:** after switching from the Media Center to the Library (Red button = Ctrl+1), the arrow keys move through the movies at once and the details pane follows. This works in all three views; the **Poster grid** now also reacts to the arrow keys, Page Up/Down, Home/End and Enter (play).
+* **Closing with the remote:** teach a spare button **Alt+F4** in FLIRC (the Power button can stay for sleep and wake). Windows closes the window in front with it: MatryoshkaV2, or the player while a movie runs. On the bare desktop, Alt+F4 opens the "Shut down Windows" dialog instead. The key map in About › Remote control lists it.
+* **Installer:** under "Additional shortcuts" you can now choose the desktop shortcut **MatryoshkaV2** (starts in the mode from the settings), **MatryoshkaV2 Media Center** (Media Center in full screen), both or none.
+* The top bar shows the gear (Settings) before ⓘ (About), and the gear has a new look.
+
+## 0.6.14 – Shorter remote key map, Ctrl+P
+
+* About › Remote control lists fewer buttons: Exit, Info, Menu, Fast forward / Rewind, Volume and Channel are gone. Esc, F1, F11 and Page Up/Down still work and are mentioned in the note below the table.
+* Play and Pause can also be taught **Ctrl+P**; in the Media Center Ctrl+P plays the selected movie or the next episode (also from the Pause button). Stop can also be taught **Ctrl+Shift+S**. The player reacts to these keys only if they are assigned there (MPC-HC: Options › Player › Keys).
+
+## 0.6.15 – The mouse pointer hides
+
+* The mouse pointer disappears after 3 seconds without mouse movement, or as soon as a key or remote button is pressed. Nothing stays highlighted under it, so the remote alone is in charge – the mouse can even be switched off.
+* Moving the mouse (or clicking, or turning the wheel) shows the pointer again, and the mouse works as usual.
+
+## 0.6.16 – Choosing a season with the remote
+
+* In a show's details, **Tab** (Yellow) jumps to the season buttons and back; Up/Down also pass through them, as they sit between Continue and the episodes. Left/Right choose the season (the episodes change at once), OK goes to its first episode. "Mark season watched" is the last button of that row. The white focus ring now looks the same everywhere (posters, buttons, seasons, episodes).
+
+## 0.6.18 – Installer: restart for the remote
+
+* When the Start menu entry with **Ctrl+Shift+F9** is installed, the last page of the installer asks whether to restart the computer now: Windows picks up the shortcut key for the remote only after a restart. "No, I will restart later" is preselected. With this question on the page, the "Launch MatryoshkaV2" checkbox is not shown.

@@ -12,8 +12,13 @@ RowLayout {
         Layout.preferredHeight: Theme.fs(20)
         sourceSize: Qt.size(Theme.fs(150) * 2, Theme.fs(20) * 2)
         fillMode: Image.PreserveAspectFit
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: Qt.openUrlExternally("https://www.themoviedb.org/") }
+        // A MouseArea, not a TapHandler: a TapHandler only grabs passively, so in
+        // the About dialog the click also reached the movie behind it.
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Qt.openUrlExternally("https://www.themoviedb.org/")
+        }
     }
     Text {
         Layout.fillWidth: true
