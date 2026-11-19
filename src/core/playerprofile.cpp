@@ -53,13 +53,20 @@ namespace PlayerProfile {
 
 QString kindName(PlayerSettings::Kind kind)
 {
-    return kind == PlayerSettings::Kind::Mpv ? QStringLiteral("mpv") : QStringLiteral("mpc-hc");
+    switch (kind) {
+    case PlayerSettings::Kind::Mpv: return QStringLiteral("mpv");
+    case PlayerSettings::Kind::MpvEmbedded: return QStringLiteral("mpv-embedded");
+    case PlayerSettings::Kind::MpcHc: break;
+    }
+    return QStringLiteral("mpc-hc");
 }
 
 PlayerSettings::Kind kindFromName(const QString &name)
 {
     if (name == QLatin1String("mpv"))
         return PlayerSettings::Kind::Mpv;
+    if (name == QLatin1String("mpv-embedded"))
+        return PlayerSettings::Kind::MpvEmbedded;
     if (name == QLatin1String("mpc-hc"))
         return PlayerSettings::Kind::MpcHc;
     return PlayerSettings::defaultKind();
@@ -67,10 +74,21 @@ PlayerSettings::Kind kindFromName(const QString &name)
 
 QString displayName(PlayerSettings::Kind kind)
 {
-    return kind == PlayerSettings::Kind::Mpv ? QStringLiteral("mpv") : QStringLiteral("MPC-HC");
+    switch (kind) {
+    case PlayerSettings::Kind::Mpv: return QStringLiteral("mpv");
+    case PlayerSettings::Kind::MpvEmbedded: return QStringLiteral("mpv (integrated)");
+    case PlayerSettings::Kind::MpcHc: break;
+    }
+    return QStringLiteral("MPC-HC");
 }
 
 namespace {
+
+// "4321.5" - mpv accepts fractional seconds; whole milliseconds are plenty.
+QString startSeconds(qint64 ms)
+{
+    return QString::number(double(ms) / 1000.0, 'g', 15);
+}
 
 // MPC-HC syntax: mpc-hc64.exe "file" /switch value ... (see Help > Command Line Switches)
 QStringList mpcHcArguments(const PlayerSettings &s, const QString &file, int monitor)
@@ -97,11 +115,14 @@ QStringList mpcHcArguments(const PlayerSettings &s, const QString &file, int mon
     return args;
 }
 
-QStringList mpvArguments(const PlayerSettings &s, const QString &file, int monitor, const QString &ipc)
+QStringList mpvArguments(const PlayerSettings &s, const QString &file, int monitor, const QString &ipc,
+                         qint64 startMs)
 {
     QStringList args;
     if (!ipc.isEmpty())
         args << QStringLiteral("--input-ipc-server=%1").arg(ipc);
+    if (startMs > 0)
+        args << QStringLiteral("--start=%1").arg(startSeconds(startMs));
     if (s.fullscreen)
         args << QStringLiteral("--fs");
     if (monitor > 0) // mpv screens are 0-based
@@ -151,12 +172,12 @@ bool hasOwnIpcServer(const PlayerSettings &settings)
 }
 
 QStringList arguments(const PlayerSettings &settings, const QString &filePath, int monitorIndex,
-                      const QString &ipcServer)
+                      const QString &ipcServer, qint64 startMs)
 {
     const int monitor = settings.monitor > 0 ? settings.monitor : monitorIndex;
     const QString ipc = hasOwnIpcServer(settings) ? QString() : ipcServer;
     QStringList args = settings.kind == PlayerSettings::Kind::Mpv
-                           ? mpvArguments(settings, filePath, monitor, ipc)
+                           ? mpvArguments(settings, filePath, monitor, ipc, startMs)
                            : mpcHcArguments(settings, filePath, monitor);
     const QStringList extra = QProcess::splitCommand(settings.extraArguments);
     if (settings.kind == PlayerSettings::Kind::Mpv) {
@@ -169,8 +190,65 @@ QStringList arguments(const PlayerSettings &settings, const QString &filePath, i
     return args;
 }
 
+namespace {
+
+// "--hwdec=d3d11va" -> {hwdec, d3d11va}, "--deband" -> {deband, yes},
+// "--no-osd-bar" -> {osd-bar, no}. Anything else is not an option.
+bool parseOption(const QString &arg, QPair<QString, QString> *out)
+{
+    if (!arg.startsWith(QLatin1String("--")) || arg.size() < 3)
+        return false;
+    const QString body = arg.mid(2);
+    const qsizetype eq = body.indexOf(QLatin1Char('='));
+    if (eq == 0)
+        return false;
+    if (eq > 0)
+        *out = {body.left(eq), body.mid(eq + 1)};
+    else if (body.startsWith(QLatin1String("no-")) && body.size() > 3)
+        *out = {body.mid(3), QStringLiteral("no")};
+    else
+        *out = {body, QStringLiteral("yes")};
+    return true;
+}
+
+} // namespace
+
+QList<QPair<QString, QString>> embeddedOptions(const PlayerSettings &s, QStringList *ignored)
+{
+    // MatryoshkaV2 draws the controls and handles the keys; mpv's own OSC and
+    // key bindings would fight with them. keep-open: the view decides what
+    // happens at the end ("close when the movie ends").
+    QList<QPair<QString, QString>> opts{
+        {QStringLiteral("hwdec"), QStringLiteral("auto-safe")},
+        {QStringLiteral("keep-open"), QStringLiteral("yes")},
+        {QStringLiteral("osc"), QStringLiteral("no")},
+        {QStringLiteral("input-default-bindings"), QStringLiteral("no")},
+        {QStringLiteral("input-vo-keyboard"), QStringLiteral("no")},
+        {QStringLiteral("osd-level"), QStringLiteral("0")},
+        {QStringLiteral("terminal"), QStringLiteral("no")},
+    };
+    if (s.volume >= 0)
+        opts.append({QStringLiteral("volume"), QString::number(qBound(0, s.volume, 100))});
+    if (s.mute)
+        opts.append({QStringLiteral("mute"), QStringLiteral("yes")});
+    if (!s.audioLanguage.trimmed().isEmpty())
+        opts.append({QStringLiteral("alang"), s.audioLanguage.simplified().remove(QLatin1Char(' '))});
+    if (!s.subtitleLanguage.trimmed().isEmpty())
+        opts.append({QStringLiteral("slang"), s.subtitleLanguage.simplified().remove(QLatin1Char(' '))});
+    for (const QString &arg : QProcess::splitCommand(s.extraArguments)) {
+        QPair<QString, QString> opt;
+        if (parseOption(arg, &opt))
+            opts.append(opt);   // later entries win, so the user can override the defaults
+        else if (ignored)
+            ignored->append(arg);
+    }
+    return opts;
+}
+
 QString findExecutable(const PlayerSettings &settings)
 {
+    if (settings.kind == PlayerSettings::Kind::MpvEmbedded)
+        return QString();   // libmpv, see LibMpv::loadedFrom()
     if (!settings.executable.isEmpty() && QFileInfo(settings.executable).isFile())
         return QDir::toNativeSeparators(settings.executable);
     if (settings.kind == PlayerSettings::Kind::MpcHc) {

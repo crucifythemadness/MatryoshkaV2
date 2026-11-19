@@ -5,18 +5,18 @@ import QtQuick.Layouts
 // an IR remote with a FLIRC USB receiver (it turns button presses into key
 // presses), and what the key does here and in the player. Keep it in sync with
 // MediaCenterView.wallKey, the Keys handlers of both detail overlays and the
-// Shortcuts in Main.qml.
+// Shortcuts in Main.qml and PlayerView.qml (integrated player).
 ColumnLayout {
     id: root
     spacing: Theme.sp4
 
     readonly property var rows: [
         { button: qsTr("Arrows"), keys: ["↑", "↓", "←", "→"],
-          app: qsTr("Move between posters and episodes. Up from the top row reaches the header (Movies/Series, filters, sorting), Right from the last column the A–Z strip; Down or Left comes back"), player: qsTr("Seek, volume (depends on the player)") },
+          app: qsTr("Move between posters and episodes. Up from the top row reaches the header (Movies/Series, filters, sorting), Right from the last column the A–Z strip; Down or Left comes back"), player: qsTr("Seek, volume (depends on the player). mpv integrated: ←/→ 10 s, ↑/↓ 1 min") },
         { button: qsTr("OK"), keys: ["Enter"],
-          app: qsTr("Open the details, play; choose in the header or the A–Z strip"), player: "–" },
+          app: qsTr("Open the details, play; choose in the header or the A–Z strip"), player: qsTr("mpv integrated: pause, resume") },
         { button: qsTr("Back"), keys: ["Backspace"],
-          app: qsTr("Close the details, clear the letter filter"), player: "–" },
+          app: qsTr("Close the details, clear the letter filter"), player: qsTr("mpv integrated: stop") },
         { button: qsTr("Play"), keys: [qsTr("Media Play"), "Ctrl+P"],
           app: qsTr("Play the movie or the next episode at once"), player: qsTr("Play, resume") },
         { button: qsTr("Pause"), keys: [qsTr("Media Pause"), "Ctrl+P"],
@@ -27,9 +27,9 @@ ColumnLayout {
         { button: qsTr("Red"), keys: ["Ctrl+1"], app: qsTr("Library mode"), player: "–" },
         { button: qsTr("Green"), keys: ["Ctrl+2"], app: qsTr("Media Center"), player: "–" },
         { button: qsTr("Yellow"), keys: ["Tab"],
-          app: qsTr("Next area: posters → header → A–Z strip; in a show: episodes ↔ seasons (Left/Right choose the season)"), player: "–" },
+          app: qsTr("Next area: posters → header → A–Z strip; in a show: episodes ↔ seasons (Left/Right choose the season)"), player: qsTr("mpv integrated: next audio track") },
         { button: qsTr("Blue"), keys: ["F3"],
-          app: qsTr("Next sort order (A–Z, Newest, Year, Last played)"), player: "–" },
+          app: qsTr("Next sort order (A–Z, Newest, Year, Last played)"), player: qsTr("mpv integrated: next subtitles") },
         { button: qsTr("A spare button"), keys: ["W"],
           app: qsTr("Mark the episode watched / unwatched"), player: "–" },
         { button: qsTr("Home / TV"), keys: ["Ctrl+Shift+F9"],

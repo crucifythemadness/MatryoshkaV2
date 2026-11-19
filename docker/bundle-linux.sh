@@ -36,6 +36,9 @@ copy_layout() {
     mkdir -p "$DEST/lib" "$DEST/share" "$DEST/LICENSES"
     # MediaInfoLib is loaded at run time (dlopen), so ldd of the app cannot see it.
     cp -L "$(ldconfig -p | awk '/libmediainfo\.so\.0 /{print $NF; exit}')" "$DEST/lib/libmediainfo.so.0"
+    # The same for libmpv (integrated player); collect_libs then adds its
+    # dependencies (FFmpeg, libplacebo, ...) because it scans lib/ as well.
+    cp -L "$(ldconfig -p | awk '/libmpv\.so\.2 /{print $NF; exit}')" "$DEST/lib/libmpv.so.2"
 }
 
 # Copies every shared library the binary, libraries and plugins need
@@ -51,12 +54,16 @@ collect_libs() {
     done
 }
 
-# Libraries copied from the system have no RUNPATH; without one their own
-# dependencies would not be found in lib/.
+# Libraries copied from the system have no RUNPATH, or one into a system folder
+# (libpulse: /usr/lib/x86_64-linux-gnu/pulseaudio); either way their own
+# dependencies would not be found in lib/. Qt's libraries already use $ORIGIN.
 set_rpaths() {
     patchelf --set-rpath '$ORIGIN/../lib' "$DEST/bin/matryoshkav2"
     for f in "$DEST"/lib/*.so*; do
-        [ -n "$(patchelf --print-rpath "$f")" ] || patchelf --set-rpath '$ORIGIN' "$f"
+        case "$(patchelf --print-rpath "$f")" in
+            *'$ORIGIN'*) ;;
+            *) patchelf --set-rpath '$ORIGIN' "$f" ;;
+        esac
     done
 }
 
@@ -70,6 +77,7 @@ add_extras() {
     cp "$SRC"/resources/fonts/OFL-*.txt "$DEST/LICENSES/"
     cp "$SRC/third_party/mediainfo/LICENSE.html" "$DEST/LICENSES/MediaInfo-LICENSE.html"
     cp "$SRC/third_party/miniz/LICENSE" "$DEST/LICENSES/miniz-LICENSE.txt"
+    cp "$SRC/third_party/mpv/README.md" "$DEST/LICENSES/mpv-NOTICE.txt"
     cp "$SRC/LICENSE" "$DEST/LICENSE.txt"
     sed -i 's/\r$//' "$DEST/matryoshkav2" "$DEST/install-desktop-entry.sh" "$DEST/README.txt"
 }

@@ -6,7 +6,9 @@ import QtQuick.Window
 // Composition root: creates the C++ models/controllers and wires them to the
 // views. Also owns the window logic:
 //  * "Full screen" = frameless window covering the screen's *available* area,
-//    so the taskbar stays reachable (no kiosk mode). F11 toggles.
+//    so the taskbar stays reachable (no kiosk mode). With "Keep the taskbar
+//    visible" off it covers the whole display; Windows then puts the taskbar
+//    behind it while MatryoshkaV2 is active. F11 toggles.
 //  * Windowed geometry is restored from config.json and saved (debounced).
 //  * The window starts hidden and is shown once the geometry is applied, so
 //    it never flashes at a default position.
@@ -99,6 +101,19 @@ ApplicationWindow {
             if (root.minimizedForPlayback)
                 root.restoreAfterPlayback()
         }
+        // "mpv integrated": the movie plays in this window (PlayerView).
+        onEmbeddedPlayRequested: (fileId, filePath, title, startMs) => {
+            root.focusBeforePlayer = root.activeFocusItem
+            root.enterPlayerScreen()
+            if (!playerView.open(fileId, filePath, title, startMs))
+                root.leavePlayerScreen()
+        }
+    }
+
+    // Play: movies stopped partway with mpv ask "Resume / Start over" first.
+    ResumeDialog {
+        id: resumeDialog
+        onChosen: (fileId, startMs) => playerController.play(fileId, root.currentScreenName(), startMs)
     }
 
     BackupRestoreController { id: backupController }
@@ -106,8 +121,43 @@ ApplicationWindow {
     property bool minimizedForPlayback: false
 
     function playFile(fileId) {
-        playerController.play(fileId, currentScreenName())
+        const offer = playerController.resumeOffer(fileId)
+        if (offer.offer)
+            resumeDialog.ask(fileId, libraryModel.details(fileId).title || "", offer)
+        else
+            playerController.play(fileId, currentScreenName(), 0)
     }
+
+    // ── Integrated player ────────────────────────────────────────────────
+    // With the player's "Full screen" option the video covers the whole
+    // display, taskbar included, whatever "Keep the taskbar visible" says.
+    property bool playerScreen: false
+    property bool fullscreenBeforePlayer: false
+    property var focusBeforePlayer: null
+
+    function enterPlayerScreen() {
+        if (!appConfig.sectionValue("player", "fullscreen"))
+            return
+        fullscreenBeforePlayer = pseudoFullscreen
+        playerScreen = true
+        enterFullscreen(pseudoFullscreen ? fullscreenScreen : currentScreenName())
+    }
+
+    function leavePlayerScreen() {
+        if (playerScreen) {
+            playerScreen = false
+            if (fullscreenBeforePlayer)
+                enterFullscreen(fullscreenScreen)
+            else
+                enterWindowed()
+        }
+        if (focusBeforePlayer)
+            focusBeforePlayer.forceActiveFocus()
+        focusBeforePlayer = null
+    }
+
+    // Closing MatryoshkaV2 during a movie keeps its position.
+    onClosing: playerView.stop()
 
     function restoreAfterPlayback() {
         minimizedForPlayback = false
@@ -141,7 +191,8 @@ ApplicationWindow {
     }
 
     function enterFullscreen(screenName) {
-        const g = WindowHelper.availableGeometry(screenName)
+        const g = appConfig.fullscreenKeepTaskbar && !playerScreen ? WindowHelper.availableGeometry(screenName)
+                                                                   : WindowHelper.screenGeometry(screenName)
         pseudoFullscreen = true
         fullscreenScreen = screenName
         root.x = g.x; root.y = g.y; root.width = g.width; root.height = g.height
@@ -233,6 +284,10 @@ ApplicationWindow {
         }
     }
 
+    // Settings › General › "Keep the taskbar visible" applies at once.
+    property bool keepTaskbar: appConfig.fullscreenKeepTaskbar
+    onKeepTaskbarChanged: if (pseudoFullscreen) enterFullscreen(fullscreenScreen)
+
     // Taskbar moved / screen resolution changed while in full screen.
     Connections {
         target: WindowHelper
@@ -309,6 +364,17 @@ ApplicationWindow {
     }
 
     AboutDialog { id: aboutDialog }
+
+    // Above all views and the top bar; dialogs and the toast stay on top of it.
+    PlayerView {
+        id: playerView
+        anchors.fill: parent
+        z: 10
+        player: playerController
+        closeAtEnd: appConfig.revision >= 0 && appConfig.sectionValue("player", "closeAfterPlayback") === true
+        onClosed: root.leavePlayerScreen()
+        onErrorOccurred: (text) => toast.show(text, true)
+    }
 
     // Wake-on-LAN for sleeping network shares (folder rows, Media Center).
     WakeController {

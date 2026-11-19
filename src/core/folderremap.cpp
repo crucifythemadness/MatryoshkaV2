@@ -22,8 +22,10 @@ QString pathKey(const QString &path)
 void takeNewerState(MediaFile &kept, const MediaFile &duplicate)
 {
     kept.playCount = qMax(kept.playCount, duplicate.playCount);
-    if (duplicate.lastPlayedAt.isValid() && (!kept.lastPlayedAt.isValid() || duplicate.lastPlayedAt > kept.lastPlayedAt))
+    if (duplicate.lastPlayedAt.isValid() && (!kept.lastPlayedAt.isValid() || duplicate.lastPlayedAt > kept.lastPlayedAt)) {
         kept.lastPlayedAt = duplicate.lastPlayedAt;
+        kept.resumeMs = duplicate.resumeMs;   // the position belongs to the newer playback
+    }
     if (kept.tmdbId == 0 && kept.tmdbShowId == 0 && !kept.tmdbManual
         && (duplicate.tmdbId > 0 || duplicate.tmdbShowId > 0)) {
         kept.tmdbId = duplicate.tmdbId;

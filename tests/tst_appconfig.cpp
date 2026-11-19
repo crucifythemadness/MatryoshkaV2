@@ -24,6 +24,7 @@ void TestAppConfig::resetKeepsWindowAndTmdbKey()
     QTemporaryDir dir;
     AppConfig cfg(dir.filePath("config.json"));
     cfg.setStartFullscreen(false);
+    cfg.setFullscreenKeepTaskbar(false);
     cfg.setFontScale(1.4);
     cfg.saveWindowGeometry(10, 20, 1600, 900, "DISPLAY1");
     cfg.setLayoutValue(false, "detailsPane", 500);
@@ -34,6 +35,7 @@ void TestAppConfig::resetKeepsWindowAndTmdbKey()
 
     cfg.resetOptions();
     QVERIFY(cfg.startFullscreen());
+    QVERIFY(cfg.fullscreenKeepTaskbar());
     QCOMPARE(cfg.fontScale(), 1.0);
     QCOMPARE(cfg.windowGeometry().value("width").toInt(), 1600);
     QCOMPARE(cfg.layoutValue(false, "detailsPane", 0), 500);
@@ -59,6 +61,7 @@ void TestAppConfig::defaults()
     QTemporaryDir dir;
     AppConfig cfg(dir.filePath("config.json"));
     QVERIFY(cfg.startFullscreen());
+    QVERIFY(cfg.fullscreenKeepTaskbar());   // the taskbar stays reachable by default
     QCOMPARE(cfg.startMode(), QStringLiteral("library"));
     QCOMPARE(cfg.fontScale(), 1.0);
     QCOMPARE(cfg.layoutValue(false, "foldersPanel", 360), 360);
@@ -74,11 +77,13 @@ void TestAppConfig::settersPersistImmediately()
         QSignalSpy spy(&cfg, &AppConfig::generalChanged);
         cfg.setStartFullscreen(false);
         cfg.setStartMode("mediacenter");
+        cfg.setFullscreenKeepTaskbar(false);
         cfg.saveWindowGeometry(10, 20, 1600, 900, "DISPLAY1");
-        QCOMPARE(spy.count(), 2);
+        QCOMPARE(spy.count(), 3);
     }
     AppConfig reloaded(file);
     QVERIFY(!reloaded.startFullscreen());
+    QVERIFY(!reloaded.fullscreenKeepTaskbar());
     QCOMPARE(reloaded.startMode(), QStringLiteral("mediacenter"));
     QCOMPARE(reloaded.windowGeometry().value("width").toInt(), 1600);
     QCOMPARE(reloaded.windowGeometry().value("screen").toString(), QStringLiteral("DISPLAY1"));

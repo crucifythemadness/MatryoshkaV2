@@ -129,6 +129,14 @@ void BackupRestoreController::restartToFinishRestore()
     QCoreApplication::quit();
 }
 
+void BackupRestoreController::restart()
+{
+    // The same start as after a restore: the new instance waits for this one
+    // to release the data folder and must not hand over to it. With nothing
+    // staged, no restore is applied.
+    restartToFinishRestore();
+}
+
 void BackupRestoreController::openDataFolder() const
 {
     QDesktopServices::openUrl(QUrl::fromLocalFile(Paths::dataDir()));

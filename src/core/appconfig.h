@@ -11,7 +11,8 @@
 //
 // Schema (excerpt):
 // {
-//   "general": { "startFullscreen": true, "startMode": "library", "fontScale": 1.0 },
+//   "general": { "startFullscreen": true, "fullscreenKeepTaskbar": true,
+//                "startMode": "library", "fontScale": 1.0 },
 //   "window":  { "x":..., "y":..., "width":..., "height":..., "screen": "...", "configured": true },
 //   "layout":  { "windowed":   { "foldersPanel": 340, "detailsPane": 420, ... },
 //                "fullscreen": { "foldersPanel": 380, "detailsPane": 480, ... } }
@@ -20,6 +21,7 @@ class AppConfig : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool startFullscreen READ startFullscreen NOTIFY generalChanged)
+    Q_PROPERTY(bool fullscreenKeepTaskbar READ fullscreenKeepTaskbar NOTIFY generalChanged)
     Q_PROPERTY(QString startMode READ startMode NOTIFY generalChanged)
     Q_PROPERTY(double fontScale READ fontScale NOTIFY generalChanged)
     Q_PROPERTY(QVariantMap windowGeometry READ windowGeometry NOTIFY windowGeometryChanged)
@@ -35,11 +37,15 @@ public:
     QString filePath() const { return m_filePath; }
 
     bool startFullscreen() const;
+    // true: full screen covers the available area, so the taskbar stays
+    // reachable; false: the whole display.
+    bool fullscreenKeepTaskbar() const;
     QString startMode() const;   // "library" | "mediacenter"
     double fontScale() const;
     QVariantMap windowGeometry() const;
 
     Q_INVOKABLE void setStartFullscreen(bool value);
+    Q_INVOKABLE void setFullscreenKeepTaskbar(bool value);
     Q_INVOKABLE void setStartMode(const QString &mode);
     Q_INVOKABLE void setFontScale(double scale);
     Q_INVOKABLE void saveWindowGeometry(int x, int y, int width, int height, const QString &screenName);

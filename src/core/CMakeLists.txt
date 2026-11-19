@@ -22,6 +22,8 @@ qt_add_library(matryoshka_core STATIC
     libraryscanner.h libraryscanner.cpp
     playerprofile.h playerprofile.cpp
     mpvipcwatcher.h mpvipcwatcher.cpp
+    libmpv.h libmpv.cpp
+    resumepolicy.h resumepolicy.cpp
     instancechannel.h instancechannel.cpp
     tmdbcache.h tmdbcache.cpp
     tmdbshowcache.h tmdbshowcache.cpp
@@ -44,7 +46,8 @@ add_dependencies(matryoshka_core matryoshka_buildinfo)
 
 target_include_directories(matryoshka_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${MATRYOSHKA_GENERATED_DIR})
+    ${MATRYOSHKA_GENERATED_DIR}
+    ${CMAKE_SOURCE_DIR}/third_party/mpv/include)   # libmpv headers only (loaded at run time)
 
 target_link_libraries(matryoshka_core PUBLIC Qt6::Core Qt6::Concurrent Qt6::Network)
 target_link_libraries(matryoshka_core PRIVATE miniz)

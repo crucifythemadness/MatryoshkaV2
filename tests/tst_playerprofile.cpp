@@ -14,6 +14,9 @@ private slots:
     void extraArgumentsAreSplit();
     void settingsRoundTrip();
     void playStatePersists();
+    void mpvStartPosition();
+    void embeddedKindRoundTrip();
+    void embeddedOptions();
 };
 
 void TestPlayerProfile::mpcHcDefaults()
@@ -97,6 +100,63 @@ void TestPlayerProfile::playStatePersists()
     const MediaFile g = MediaFile::fromJson(f.toJson());
     QCOMPARE(g.playCount, 3);
     QCOMPARE(g.lastPlayedAt, f.lastPlayedAt);
+    QCOMPARE(g.resumeMs, qint64(0));
+    QVERIFY(!f.toJson().contains("resume"));   // only written when there is a position
+
+    f.resumeMs = 4321500;
+    QCOMPARE(MediaFile::fromJson(f.toJson()).resumeMs, qint64(4321500));
+    MediaFile rescanned;
+    rescanned.copyUserStateFrom(f);
+    QCOMPARE(rescanned.resumeMs, qint64(4321500));   // kept across a rescan
+}
+
+void TestPlayerProfile::mpvStartPosition()
+{
+    PlayerSettings s;
+    s.kind = PlayerSettings::Kind::Mpv;
+    s.fullscreen = false;
+    QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, QString(), 4321500),
+             QStringList({"--start=4321.5", "--", "f.mkv"}));
+    QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, QString(), 120000),
+             QStringList({"--start=120", "--", "f.mkv"}));
+    s.kind = PlayerSettings::Kind::MpcHc;   // MPC-HC remembers positions itself
+    s.play = false;
+    QCOMPARE(PlayerProfile::arguments(s, "C:/f.mkv", 0, QString(), 120000),
+             QStringList({QDir::toNativeSeparators("C:/f.mkv")}));
+}
+
+void TestPlayerProfile::embeddedKindRoundTrip()
+{
+    PlayerSettings s;
+    s.kind = PlayerSettings::Kind::MpvEmbedded;
+    QCOMPARE(s.toJson().value("kind").toString(), QStringLiteral("mpv-embedded"));
+    QCOMPARE(PlayerSettings::fromJson(s.toJson()).kind, PlayerSettings::Kind::MpvEmbedded);
+    QCOMPARE(PlayerProfile::displayName(s.kind), QStringLiteral("mpv (integrated)"));
+    QVERIFY(PlayerProfile::findExecutable(s).isEmpty());
+}
+
+void TestPlayerProfile::embeddedOptions()
+{
+    PlayerSettings s;
+    s.kind = PlayerSettings::Kind::MpvEmbedded;
+    s.volume = 70;
+    s.mute = true;
+    s.audioLanguage = "de, en";
+    s.extraArguments = "--hwdec=d3d11va --deband --no-sub-auto video.mkv";
+    QStringList ignored;
+    const auto opts = PlayerProfile::embeddedOptions(s, &ignored);
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("keep-open"), QStringLiteral("yes"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("input-default-bindings"), QStringLiteral("no"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("volume"), QStringLiteral("70"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("mute"), QStringLiteral("yes"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("alang"), QStringLiteral("de,en"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("deband"), QStringLiteral("yes"))));
+    QVERIFY(opts.contains(qMakePair(QStringLiteral("sub-auto"), QStringLiteral("no"))));
+    // The user's hwdec comes after the default, so it is the one applied.
+    QCOMPARE(opts.last(), qMakePair(QStringLiteral("sub-auto"), QStringLiteral("no")));
+    QVERIFY(opts.indexOf(qMakePair(QStringLiteral("hwdec"), QStringLiteral("d3d11va")))
+            > opts.indexOf(qMakePair(QStringLiteral("hwdec"), QStringLiteral("auto-safe"))));
+    QCOMPARE(ignored, QStringList({"video.mkv"}));
 }
 
 QTEST_GUILESS_MAIN(TestPlayerProfile)

@@ -22,6 +22,7 @@ Rectangle {
     required property int duplicateGroup
     required property int playCount
     required property string posterUrl
+    required property real progress      // resume position 0..1, 0 = none
 
     property bool selected: false
     // Width of one character of the mono font (LibraryCardList's FontMetrics).
@@ -109,6 +110,14 @@ Rectangle {
             title: root.title
             year: root.year
             compact: true
+            ProgressTrack {
+                visible: root.progress > 0
+                value: root.progress
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                radius: 0
+            }
         }
 
         ColumnLayout {

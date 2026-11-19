@@ -14,6 +14,16 @@
 #include <QThreadPool>
 #include <QUrl>
 
+namespace {
+// Progress bar on cards; 0 hides it. Without a known length there is no bar.
+double progressOf(const MediaFile &f)
+{
+    if (f.resumeMs <= 0 || f.durationMs <= 0)
+        return 0.0;
+    return qBound(0.0, double(f.resumeMs) / double(f.durationMs), 1.0);
+}
+} // namespace
+
 LibraryModel::LibraryModel(QObject *parent)
     : QAbstractListModel(parent)
     , m_store(Paths::libraryFile())
@@ -50,7 +60,7 @@ QHash<int, QByteArray> LibraryModel::roleNames() const
             {PlayCountRole, "playCount"}, {LastPlayedRole, "lastPlayed"},
             {PosterRole, "posterUrl"}, {TmdbIdRole, "tmdbId"}, {MediaTypeRole, "mediaType"},
             {SeasonRole, "season"}, {EpisodeRole, "episode"}, {EpisodeLabelRole, "episodeLabel"},
-            {EpisodeTitleRole, "episodeTitle"}};
+            {EpisodeTitleRole, "episodeTitle"}, {ResumeRole, "resumeMs"}, {ProgressRole, "progress"}};
 }
 
 QVariant LibraryModel::data(const QModelIndex &index, int role) const
@@ -84,6 +94,8 @@ QVariant LibraryModel::data(const QModelIndex &index, int role) const
     case EpisodeRole: return e.file.episode;
     case EpisodeLabelRole: return e.episodeLabel;
     case EpisodeTitleRole: return e.episodeTitle;
+    case ResumeRole: return double(e.file.resumeMs);
+    case ProgressRole: return progressOf(e.file);
     default: return {};
     }
 }
@@ -216,6 +228,30 @@ void LibraryModel::markPlayed(const QString &id)
     scheduleSave();
 }
 
+void LibraryModel::setResumePosition(const QString &id, qint64 positionMs)
+{
+    const int row = m_rowById.value(id, -1);
+    if (row < 0 || m_entries.at(row).file.resumeMs == qMax<qint64>(0, positionMs))
+        return;
+    m_entries[row].file.resumeMs = qMax<qint64>(0, positionMs);
+    emit dataChanged(index(row), index(row), {ResumeRole, ProgressRole});
+    ++m_revision;
+    emit statsChanged();
+    scheduleSave();
+}
+
+qint64 LibraryModel::resumePosition(const QString &id) const
+{
+    const int row = m_rowById.value(id, -1);
+    return row >= 0 ? m_entries.at(row).file.resumeMs : 0;
+}
+
+qint64 LibraryModel::durationById(const QString &id) const
+{
+    const int row = m_rowById.value(id, -1);
+    return row >= 0 ? m_entries.at(row).file.durationMs : 0;
+}
+
 void LibraryModel::setWatched(const QStringList &ids, bool watched)
 {
     bool changed = false;
@@ -226,7 +262,8 @@ void LibraryModel::setWatched(const QStringList &ids, bool watched)
         MediaFile &f = m_entries[row].file;
         f.playCount = watched ? 1 : 0;
         f.lastPlayedAt = watched ? QDateTime::currentDateTimeUtc() : QDateTime();
-        emit dataChanged(index(row), index(row), {PlayCountRole, LastPlayedRole});
+        f.resumeMs = 0;
+        emit dataChanged(index(row), index(row), {PlayCountRole, LastPlayedRole, ResumeRole, ProgressRole});
         changed = true;
     }
     if (!changed)

@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Concurrent Network Qml Quick QuickControls2 Svg)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Concurrent Network OpenGL Qml Quick QuickControls2 Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0001 NEW)
 # Lets the QML language server in the editor resolve the module's own types.
@@ -65,7 +65,8 @@ qt_add_qml_module(matryoshkav2
         src/app/seriesfilterproxy.h src/app/seriesfilterproxy.cpp
         src/app/scancontroller.h src/app/scancontroller.cpp
         src/app/mediainfostatus.h src/app/mediainfostatus.cpp
-        src/app/playercontroller.h src/app/playercontroller.cpp
+        src/app/playercontroller.h src/app/playercontroller.cpp src/app/playerresume.cpp
+        src/app/mpvitem.h src/app/mpvitem_p.h src/app/mpvitem.cpp src/app/mpvitem_events.cpp
         src/app/playerwindow.h
         src/app/tmdbcontroller.h src/app/tmdbcontroller.cpp
         src/app/backuprestorecontroller.h src/app/backuprestorecontroller.cpp
@@ -109,6 +110,8 @@ qt_add_qml_module(matryoshkav2
         qml/BackupDialog.qml
         qml/RestoreDialog.qml
         qml/BackupSettingsPage.qml
+        qml/PlayerView.qml
+        qml/ResumeDialog.qml
         qml/components/ThemedButton.qml
         qml/components/ChipScroller.qml
         qml/components/IconButton.qml
@@ -143,6 +146,15 @@ qt_add_qml_module(matryoshkav2
         resources/icons/close.svg
         resources/icons/minimize.svg
         resources/icons/fullscreen.svg
+        resources/icons/play.svg
+        resources/icons/pause.svg
+        resources/icons/stop.svg
+        resources/icons/seekback.svg
+        resources/icons/seekforward.svg
+        resources/icons/volume.svg
+        resources/icons/mute.svg
+        resources/icons/subtitles.svg
+        resources/icons/audio.svg
         resources/icons/windowed.svg
         resources/icons/settings.svg
         resources/icons/info.svg
@@ -171,7 +183,7 @@ target_include_directories(matryoshkav2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/
 
 target_link_libraries(matryoshkav2 PRIVATE
     matryoshka_core
-    Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+    Qt6::Gui Qt6::OpenGL Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 
 if(WIN32)
     target_sources(matryoshkav2 PRIVATE src/app/playerwindow_win.cpp)
@@ -207,6 +219,14 @@ endif()
 if(WIN32)
     file(COPY ${CMAKE_SOURCE_DIR}/third_party/mediainfo/windows/MediaInfo.dll
          DESTINATION ${CMAKE_BINARY_DIR})
+    # libmpv (integrated player) is loaded at run time as well. It is not in
+    # git (scripts/fetch-libmpv.ps1); without it the integrated player is off.
+    set(MATRYOSHKA_LIBMPV_DLL ${CMAKE_SOURCE_DIR}/third_party/mpv/windows/libmpv-2.dll)
+    if(EXISTS ${MATRYOSHKA_LIBMPV_DLL})
+        file(COPY ${MATRYOSHKA_LIBMPV_DLL} DESTINATION ${CMAKE_BINARY_DIR})
+    else()
+        message(STATUS "libmpv-2.dll not found - run scripts/fetch-libmpv.ps1 for the integrated player")
+    endif()
 endif()
 
 if(MATRYOSHKA_BUILD_TESTS)

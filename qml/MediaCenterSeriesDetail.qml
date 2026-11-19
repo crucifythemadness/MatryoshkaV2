@@ -395,6 +395,15 @@ Item {
         border.width: keyFocus ? Theme.focusRingWidth : 0
         opacity: playable ? 1 : 0.55
         HoverHandler { id: rowHover }
+        ProgressTrack { // stopped partway (mpv)
+            visible: (row.modelData.progress || 0) > 0
+            value: row.modelData.progress || 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: Theme.radiusLg
+            anchors.rightMargin: Theme.radiusLg
+        }
 
         RowLayout {
             anchors.fill: parent

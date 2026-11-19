@@ -1,5 +1,6 @@
 #include "playercontroller.h"
 
+#include "libmpv.h"
 #include "playerwindow.h"
 
 #include <QDir>
@@ -50,7 +51,7 @@ int PlayerController::monitorIndex(const QString &screenName)
     return 0;
 }
 
-bool PlayerController::play(const QString &fileId, const QString &screenName)
+bool PlayerController::checkPlayable(const QString &fileId, QString *file)
 {
     if (!m_library)
         return false;
@@ -58,12 +59,39 @@ bool PlayerController::play(const QString &fileId, const QString &screenName)
         emit message(tr("This file is on \"%1\", which is offline.").arg(m_library->volumeNameById(fileId)), true);
         return false;
     }
-    const QString file = m_library->filePathById(fileId);
-    if (!QFileInfo::exists(file)) {
-        emit message(tr("The file was not found – rescan its folder.\n%1").arg(file), true);
+    *file = m_library->filePathById(fileId);
+    if (!QFileInfo::exists(*file)) {
+        emit message(tr("The file was not found – rescan its folder.\n%1").arg(*file), true);
         return false;
     }
+    return true;
+}
+
+bool PlayerController::playEmbedded(const QString &fileId, const QString &file, qint64 startMs)
+{
+    if (!LibMpv::isAvailable()) {
+        emit message(tr("The integrated player needs libmpv, which was not found. Reinstall MatryoshkaV2 or choose another player in Settings › Player."), true);
+        return false;
+    }
+    if (!embeddedReady()) {
+        emit message(tr("Restart MatryoshkaV2 to use the integrated player (Settings › Player)."), true);
+        return false;
+    }
+    m_library->markPlayed(fileId);
+    emit playbackStarted(fileId);
+    emit embeddedPlayRequested(fileId, file, m_library->details(fileId).value("title").toString(),
+                               double(qMax<qint64>(0, startMs)));
+    return true;
+}
+
+bool PlayerController::play(const QString &fileId, const QString &screenName, double startMs)
+{
+    QString file;
+    if (!checkPlayable(fileId, &file))
+        return false;
     const PlayerSettings s = settings();
+    if (s.kind == PlayerSettings::Kind::MpvEmbedded)
+        return playEmbedded(fileId, file, qint64(startMs));
     // A configured path that no longer exists is an error - never silently
     // start a different player than the one the user chose.
     if (!s.executable.isEmpty() && !QFileInfo(s.executable).isFile()) {
@@ -77,20 +105,23 @@ bool PlayerController::play(const QString &fileId, const QString &screenName)
         return false;
     }
 
-    const bool mpvIpc = s.minimizeWhilePlaying && s.kind == PlayerSettings::Kind::Mpv
-                        && !PlayerProfile::hasOwnIpcServer(s);
-    const QString ipcServer = mpvIpc ? MpvIpcWatcher::uniqueServerPath() : QString();
+    // mpv always gets the IPC channel: it tells where playback stopped
+    // (resume) and when the window is up (minimize while playing).
+    const bool isMpv = s.kind == PlayerSettings::Kind::Mpv;
+    const QString ipcServer = isMpv && !PlayerProfile::hasOwnIpcServer(s) ? MpvIpcWatcher::uniqueServerPath()
+                                                                          : QString();
     m_exitPoll.stop();
     m_playerExe = s.kind == PlayerSettings::Kind::MpcHc ? QFileInfo(exe).fileName() : QString();
-    if (!startProcess(exe, PlayerProfile::arguments(s, file, monitorIndex(screenName), ipcServer)))
+    const qint64 start = isMpv ? qint64(startMs) : 0;
+    if (!startProcess(exe, PlayerProfile::arguments(s, file, monitorIndex(screenName), ipcServer, start)))
         return false;
 
     m_library->markPlayed(fileId);
+    MpvIpcWatcher *ipc = ipcServer.isEmpty() ? nullptr : startResumeWatch(fileId, ipcServer);
     emit playingChanged();
     emit playbackStarted(fileId);
     if (s.minimizeWhilePlaying)
-        startMinimizeWatch(s.kind == PlayerSettings::Kind::MpcHc ? QFileInfo(exe).fileName() : QString(),
-                           ipcServer);
+        startMinimizeWatch(s.kind == PlayerSettings::Kind::MpcHc ? QFileInfo(exe).fileName() : QString(), ipc);
     return true;
 }
 
@@ -123,17 +154,15 @@ bool PlayerController::startProcess(const QString &exe, const QStringList &args)
 // delay: MPC-HC by enumerating windows (Windows), mpv via its IPC channel
 // ("vo-configured", works on X11, Wayland and Windows). Fallback: timeout.
 
-void PlayerController::startMinimizeWatch(const QString &exeFileName, const QString &ipcServer)
+void PlayerController::startMinimizeWatch(const QString &exeFileName, MpvIpcWatcher *ipc)
 {
     stopMinimizeWatch();
     m_watching = true;
     m_watchExe = exeFileName;
     m_watchClock.start();
-    if (!ipcServer.isEmpty()) {
-        m_ipc = new MpvIpcWatcher(ipcServer, this);
+    m_ipc = ipc;
+    if (m_ipc)
         connect(m_ipc, &MpvIpcWatcher::windowReady, this, &PlayerController::onPlayerWindowSeen);
-        m_ipc->start();
-    }
     m_watchPoll.start(kWatchPollMs);
 }
 
@@ -158,8 +187,9 @@ void PlayerController::stopMinimizeWatch()
     m_watching = false;
     m_watchPoll.stop();
     m_settle.stop();
+    // The watcher itself lives on until mpv quits (resume position).
     if (m_ipc)
-        m_ipc->deleteLater();
+        disconnect(m_ipc, &MpvIpcWatcher::windowReady, this, &PlayerController::onPlayerWindowSeen);
     m_ipc = nullptr;
 }
 
@@ -209,6 +239,8 @@ QString PlayerController::playerName() const
 QString PlayerController::commandPreview(const QString &screenName) const
 {
     const PlayerSettings s = settings();
+    if (s.kind == PlayerSettings::Kind::MpvEmbedded)
+        return QString();   // no command line
     const QString exe = PlayerProfile::findExecutable(s);
 #ifdef Q_OS_WIN
     const QString sample = QStringLiteral("D:\\Movies\\Heat (1995)\\Heat.mkv");
@@ -217,8 +249,7 @@ QString PlayerController::commandPreview(const QString &screenName) const
 #endif
     QStringList parts{exe.isEmpty() ? PlayerProfile::displayName(s.kind) : QFileInfo(exe).fileName()};
     // The real IPC channel name is unique per start; show a placeholder.
-    const QString ipc = (s.kind == PlayerSettings::Kind::Mpv && s.minimizeWhilePlaying)
-                            ? QStringLiteral("<ipc-channel>") : QString();
+    const QString ipc = s.kind == PlayerSettings::Kind::Mpv ? QStringLiteral("<ipc-channel>") : QString();
     for (const QString &arg : PlayerProfile::arguments(s, sample, monitorIndex(screenName), ipc))
         parts << (arg.contains(QLatin1Char(' ')) ? QLatin1Char('"') + arg + QLatin1Char('"') : arg);
     return parts.join(QLatin1Char(' '));

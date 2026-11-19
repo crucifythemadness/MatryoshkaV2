@@ -18,6 +18,7 @@ private slots:
     void reportsWindowReady();
     void retriesUntilServerExists();
     void argumentIsPassedToMpv();
+    void reportsPositionWhenMpvQuits();
 
 private:
     static void answerLikeMpv(QLocalServer &server, QByteArray *received);
@@ -88,6 +89,38 @@ void TestMpvIpc::argumentIsPassedToMpv()
     s.extraArguments.clear();
     s.play = false;
     QCOMPARE(PlayerProfile::arguments(s, "C:/f.mkv", 0, "\\\\.\\pipe\\x"), QStringList({QDir::toNativeSeparators("C:/f.mkv")}));
+}
+
+// mpv answers get_property time-pos and announces the duration; when it quits
+// (closes the channel) the watcher reports the last position it saw.
+void TestMpvIpc::reportsPositionWhenMpvQuits()
+{
+    const QString path = MpvIpcWatcher::uniqueServerPath();
+    QLocalServer server;
+    QVERIFY(server.listen(path));
+    QLocalSocket *client = nullptr;
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, client, [&]() {
+            const QByteArray in = client->readAll();
+            if (in.contains("\"duration\""))
+                client->write("{\"event\":\"property-change\",\"id\":2,\"name\":\"duration\",\"data\":5400.25}\n");
+            if (in.contains("time-pos"))
+                client->write("{\"data\":1234.5,\"request_id\":3,\"error\":\"success\"}\n");
+            client->flush();
+        });
+    });
+
+    MpvIpcWatcher watcher(path);
+    QSignalSpy stopped(&watcher, &MpvIpcWatcher::stopped);
+    watcher.start();
+    QTRY_VERIFY_WITH_TIMEOUT(watcher.positionMs() == 1234500, 4000);
+    QCOMPARE(watcher.durationMs(), qint64(5400250));
+    QVERIFY(stopped.isEmpty());
+    client->disconnectFromServer();   // mpv quits
+    QVERIFY(stopped.wait(3000));
+    QCOMPARE(stopped.at(0).at(0).toLongLong(), qint64(1234500));
+    QCOMPARE(stopped.at(0).at(1).toLongLong(), qint64(5400250));
 }
 
 QTEST_GUILESS_MAIN(TestMpvIpc)

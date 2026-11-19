@@ -49,6 +49,11 @@ bool AppConfig::startFullscreen() const
     return m_root.value(kGeneral).toObject().value(QStringLiteral("startFullscreen")).toBool(true);
 }
 
+bool AppConfig::fullscreenKeepTaskbar() const
+{
+    return m_root.value(kGeneral).toObject().value(QStringLiteral("fullscreenKeepTaskbar")).toBool(true);
+}
+
 QString AppConfig::startMode() const
 {
     const QString mode = m_root.value(kGeneral).toObject().value(QStringLiteral("startMode")).toString();
@@ -65,6 +70,12 @@ void AppConfig::setStartFullscreen(bool value)
 {
     if (value != startFullscreen())
         setGeneralValue(QStringLiteral("startFullscreen"), value);
+}
+
+void AppConfig::setFullscreenKeepTaskbar(bool value)
+{
+    if (value != fullscreenKeepTaskbar())
+        setGeneralValue(QStringLiteral("fullscreenKeepTaskbar"), value);
 }
 
 void AppConfig::setStartMode(const QString &mode)

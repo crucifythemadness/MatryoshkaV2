@@ -72,7 +72,8 @@ struct MediaFile
     QDateTime scannedAt;
     QDateTime lastPlayedAt;         // set when MatryoshkaV2 starts the player
     int playCount = 0;
-    int tmdbId = 0;                 // TMDB movie, 0 = none
+    qint64 resumeMs = 0;            // where an mpv playback was stopped, 0 = from the start
+    int tmdbId = 0;                // TMDB movie, 0 = none
     int tmdbShowId = 0;             // TMDB TV show (own id space, never mixed with tmdbId)
     bool tmdbManual = false;        // chosen via "Fix match": never re-matched automatically
     QDateTime tmdbCheckedAt;        // last automatic match attempt (also when nothing was found)

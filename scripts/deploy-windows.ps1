@@ -41,6 +41,10 @@ Copy-Item "$build\MatryoshkaV2\qmldir", "$build\MatryoshkaV2\matryoshkav2.qmltyp
 
 # MediaInfoLib is loaded at run time from next to the exe (MediaInfoReader).
 Copy-Item "$root\third_party\mediainfo\windows\MediaInfo.dll" $deploy
+# libmpv (integrated player), also loaded at run time. Too large for git, so it
+# is downloaded (pinned version, SHA-256 checked) when missing.
+& "$PSScriptRoot\fetch-libmpv.ps1"
+Copy-Item "$root\third_party\mpv\windows\libmpv-2.dll" $deploy
 
 (Get-Content "$root\packaging\README-windows.txt" -Raw).Replace("@VERSION@", $version) |
     Set-Content -Encoding utf8 "$deploy\README.txt"
@@ -50,6 +54,7 @@ Copy-Item "$root\packaging\LICENSES\*" "$deploy\LICENSES"
 Copy-Item "$root\resources\fonts\OFL-*.txt" "$deploy\LICENSES"
 Copy-Item "$root\third_party\mediainfo\LICENSE.html" "$deploy\LICENSES\MediaInfo-LICENSE.html"
 Copy-Item "$root\third_party\miniz\LICENSE" "$deploy\LICENSES\miniz-LICENSE.txt"
+Copy-Item "$root\third_party\mpv\README.md" "$deploy\LICENSES\mpv-NOTICE.txt"
 Write-Host "Deploy folder: $deploy"
 
 if ($SkipPackages) { return }

@@ -79,7 +79,8 @@ QVariantMap LibraryModel::details(const QString &id) const
             {"addedAt", f.addedAt.toLocalTime()}, {"scannedAt", f.scannedAt.toLocalTime()},
             {"lastPlayedAt", f.lastPlayedAt.toLocalTime()}, {"playCount", f.playCount},
             {"duplicates", duplicatesOf(e)}, {"mediaType", f.mediaType},
-            {"isEpisode", f.isEpisode()}, {"watched", f.playCount > 0}};
+            {"isEpisode", f.isEpisode()}, {"watched", f.playCount > 0},
+            {"resumeMs", double(f.resumeMs)}};
     if (f.isEpisode())
         map.insert({{"showTitle", e.displayTitle}, {"season", f.season}, {"episode", f.episode},
                     {"episodeLabel", e.episodeLabel}, {"episodeTitle", e.episodeTitle}});

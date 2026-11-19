@@ -4,12 +4,13 @@
 #include <QString>
 #include <QStringList>
 
-// External video player configuration and its command line. Windows uses
-// MPC-HC, Linux uses mpv (MPC-HC is Windows-only); both are configured in
-// Settings > Player and stored in the "player" section of config.json.
+// Video player configuration. MPC-HC (Windows) and mpv are external players
+// started with a command line; "mpv integrated" (0.7.0) plays inside
+// MatryoshkaV2 through libmpv. Configured in Settings > Player and stored in
+// the "player" section of config.json.
 struct PlayerSettings
 {
-    enum class Kind { MpcHc, Mpv };
+    enum class Kind { MpcHc, Mpv, MpvEmbedded };
 
     Kind kind = defaultKind();
     QString executable;            // empty = auto-detect
@@ -34,16 +35,23 @@ struct PlayerSettings
 
 namespace PlayerProfile {
 
-QString kindName(PlayerSettings::Kind kind);       // "mpc-hc" | "mpv"
+QString kindName(PlayerSettings::Kind kind);       // "mpc-hc" | "mpv" | "mpv-embedded"
 PlayerSettings::Kind kindFromName(const QString &name);
-QString displayName(PlayerSettings::Kind kind);    // "MPC-HC" | "mpv"
+QString displayName(PlayerSettings::Kind kind);    // "MPC-HC" | "mpv" | "mpv (integrated)"
 
 // Command line arguments (without the executable). `monitorIndex` is the
 // 1-based monitor to use when settings.monitor == 0 (0 = don't pass one).
 // `ipcServer` (mpv only, optional) adds --input-ipc-server so MatryoshkaV2 can
-// learn when the video window is up (MpvIpcWatcher).
+// learn when the video window is up and where playback stopped (MpvIpcWatcher).
+// `startMs` > 0 (mpv only) resumes there (--start).
 QStringList arguments(const PlayerSettings &settings, const QString &filePath, int monitorIndex,
-                      const QString &ipcServer = QString());
+                      const QString &ipcServer = QString(), qint64 startMs = 0);
+
+// libmpv options for the integrated player: fixed defaults, the settings, then
+// the extra arguments written as "--key=value", "--flag" or "--no-flag".
+// Other entries cannot be options and are reported in `ignored`.
+QList<QPair<QString, QString>> embeddedOptions(const PlayerSettings &settings,
+                                               QStringList *ignored = nullptr);
 
 // true if the user's extra arguments already set an mpv IPC server.
 bool hasOwnIpcServer(const PlayerSettings &settings);

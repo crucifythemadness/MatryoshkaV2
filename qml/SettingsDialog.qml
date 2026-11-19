@@ -98,7 +98,7 @@ ThemedPopup {
 
             GeneralSettingsPage { appConfig: root.appConfig; backup: root.backup }
             ScanSettingsPage { appConfig: root.appConfig }
-            PlayerSettingsPage { appConfig: root.appConfig; player: root.player; screenName: root.screenName }
+            PlayerSettingsPage { appConfig: root.appConfig; player: root.player; backup: root.backup; screenName: root.screenName }
             TmdbSettingsPage { appConfig: root.appConfig; tmdb: root.tmdb }
             BackupSettingsPage { controller: root.backup }
         }
@@ -133,6 +133,20 @@ ThemedPopup {
                 text: qsTr("Start MatryoshkaV2 in full screen (needs at least 1920×1080)")
                 checked: page.appConfig.startFullscreen
                 onToggled: page.appConfig.setStartFullscreen(checked)
+            }
+            ThemedSwitch {
+                Layout.fillWidth: true
+                text: qsTr("Keep the taskbar visible in full screen")
+                checked: page.appConfig.fullscreenKeepTaskbar
+                onToggled: page.appConfig.setFullscreenKeepTaskbar(checked)
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Off: full screen covers the whole display, including the taskbar, while MatryoshkaV2 is active.")
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: Theme.labelLg
+                color: Theme.outline
             }
 
             SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("Start in") }

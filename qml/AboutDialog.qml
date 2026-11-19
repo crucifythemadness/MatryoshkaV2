@@ -198,7 +198,7 @@ ThemedPopup {
                     Layout.topMargin: Theme.sp3
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("Successor of Matryoshka (.NET). Built with C++ and Qt Quick. Media information by MediaInfo, playback by MPC-HC or mpv.")
+                    text: qsTr("Successor of Matryoshka (.NET). Built with C++ and Qt Quick. Media information by MediaInfo, playback by MPC-HC or mpv (also built in through libmpv).")
                     font.family: Theme.fontFamilyBody
                     font.pixelSize: Theme.labelLg
                     color: Theme.outline

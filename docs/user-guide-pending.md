@@ -224,3 +224,16 @@ User-visible changes collected per milestone. The user guide itself
 ## 0.6.18 – Installer: restart for the remote
 
 * When the Start menu entry with **Ctrl+Shift+F9** is installed, the last page of the installer asks whether to restart the computer now: Windows picks up the shortcut key for the remote only after a restart. "No, I will restart later" is preselected. With this question on the page, the "Launch MatryoshkaV2" checkbox is not shown.
+
+## 0.6.19 – Full screen with or without the taskbar
+
+* **Settings › General › Keep the taskbar visible in full screen** (on by default): full screen leaves the taskbar free, as before. Switched off, full screen covers the whole display, taskbar included, while MatryoshkaV2 is the active window; Alt+Tab or the Windows key bring the taskbar back. The change applies at once, also while in full screen.
+
+## 0.7.0 – mpv inside MatryoshkaV2, continue where you stopped
+
+* **Settings › Player › mpv integrated (plays inside MatryoshkaV2):** a third player choice. The movie plays in the MatryoshkaV2 window itself, no separate player program is needed (mpv is included). After choosing it, click **Restart now** (MatryoshkaV2 has to restart once to switch its graphics). Switching back to MPC-HC or the external mpv asks for a restart too.
+* While a movie plays, the controls appear at the bottom (seek bar, back/forward 10 s, Play/Pause, Stop, audio track, subtitles, volume) and fade out after 3 seconds; moving the mouse or pressing a key shows them again.
+* **Keys and remote in the player:** OK / Space / Play-Pause / Ctrl+P = pause and resume, Media Play / Media Pause = play / pause, **Left/Right** = 10 s back / forward, **Up/Down** = 1 minute forward / back, **Tab** (Yellow) = next audio track, **F3** (Blue) = next subtitles (also "off"), **M** = mute, **Back / Esc / Stop / Ctrl+Shift+S** = stop. Mouse: a click pauses, a right click stops.
+* With **Full screen** on (Settings › Player › When a movie starts), the movie covers the whole display including the taskbar; afterwards MatryoshkaV2 returns to how it was. With **Close the player when the movie ends** off, the last picture stays until you press Stop.
+* Audio and subtitle languages, volume, mute and extra mpv options (e.g. `--hwdec=d3d11va --deband`) in Settings › Player apply to the integrated player too. Entries that are not mpv options are listed in red below the field.
+* **Continue watching:** when a movie played with mpv (integrated or external) is stopped partway, MatryoshkaV2 remembers the position. The next **Play** asks **"Resume at 1:12:05"** or **"Start over"** (Left/Right choose, OK confirms, Back cancels). Nothing is remembered in the first minute or in the last 2 minutes (closing credits). Posters, cards and episode rows show a thin bar for how far you got. Mark watched / unwatched clears the position. MPC-HC can remember positions by itself (in its own options), so it gets no question.

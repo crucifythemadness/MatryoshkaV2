@@ -15,6 +15,7 @@ Item {
     required property real durationMs
     required property string posterUrl
     required property bool online
+    required property real progress      // resume position 0..1, 0 = none
 
     property bool selectable: false
     property bool selected: false
@@ -55,6 +56,16 @@ Item {
                 spacing: Theme.sp1
                 Badge { text: root.resolution; large: !poster.compact }
                 Badge { text: root.hdr; large: !poster.compact }
+            }
+
+            ProgressTrack { // where an mpv playback was stopped
+                visible: root.progress > 0
+                value: root.progress
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                implicitHeight: Theme.fs(5)
+                radius: 0
             }
 
             Rectangle { // play hint

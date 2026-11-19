@@ -5,6 +5,7 @@
 #include "mediakeyfilter.h"
 #include "pointerhider.h"
 #include "paths.h"
+#include "playerprofile.h"
 #include "qmlforeign.h"
 
 #include <QFontDatabase>
@@ -13,6 +14,7 @@
 #include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickWindow>
 
 namespace {
 const QString kResourceRoot = QStringLiteral(":/qt/qml/MatryoshkaV2/resources/");
@@ -44,6 +46,14 @@ void applyPendingRestore(QLockFile &lock, bool afterRestart)
     QString error;
     if (PendingRestore::isPending(Paths::dataDir()) && !PendingRestore::apply(Paths::dataDir(), &error))
         qWarning("%s", qPrintable(error));
+}
+
+// Read after a pending restore is applied: the restored config decides.
+bool embeddedPlayerConfigured()
+{
+    const AppConfig config(Paths::configFile());
+    return PlayerSettings::fromJson(config.section(QStringLiteral("player"))).kind
+           == PlayerSettings::Kind::MpvEmbedded;
 }
 } // namespace
 
@@ -82,6 +92,13 @@ int main(int argc, char *argv[])
     else if (!afterRestore && channel.forwardToRunning())
         return 0;
     InstanceChannelForeign::s_singletonInstance = &channel;
+
+    // The integrated player renders through libmpv's OpenGL API, so the scene
+    // graph must use OpenGL. Only then: Direct3D stays the default on Windows
+    // for everyone else. The graphics API is fixed per process, hence the
+    // restart when the player kind changes (Settings › Player).
+    if (embeddedPlayerConfigured())
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
     loadBundledFonts();
     // "Basic" is the most customisable style: every control is themed via Theme.qml.

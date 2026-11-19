@@ -124,6 +124,7 @@ void MediaFile::copyUserStateFrom(const MediaFile &old)
     tmdbCheckedAt = old.tmdbCheckedAt;
     lastPlayedAt = old.lastPlayedAt;
     playCount = old.playCount;
+    resumeMs = old.resumeMs;
     if (old.mediaTypeManual) {
         mediaTypeManual = true;
         mediaType = old.mediaType;
@@ -187,6 +188,8 @@ QJsonObject MediaFile::toJson() const
         o.insert("plays", playCount);
         o.insert("played", dateToString(lastPlayedAt));
     }
+    if (resumeMs > 0)
+        o.insert("resume", double(resumeMs));
     return o;
 }
 
@@ -222,5 +225,6 @@ MediaFile MediaFile::fromJson(const QJsonObject &o)
     f.tmdbCheckedAt = dateFromJson(o.value("tmdbChecked"));
     f.playCount = o.value("plays").toInt();
     f.lastPlayedAt = dateFromJson(o.value("played"));
+    f.resumeMs = qint64(o.value("resume").toDouble());
     return f;
 }

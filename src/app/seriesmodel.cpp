@@ -153,7 +153,9 @@ QVariantMap SeriesModel::episodeMap(int row) const
             {"overview", ep ? ep->overview : QString()}, {"fileName", e.file.fileName()},
             {"season", e.file.season}, {"episode", e.file.episode},
             {"durationMs", double(e.file.durationMs)}, {"watched", e.file.playCount > 0},
-            {"online", m_library->isOnline(row)}, {"resolution", e.resolution}};
+            {"online", m_library->isOnline(row)}, {"resolution", e.resolution},
+            {"resumeMs", double(e.file.resumeMs)},
+            {"progress", e.file.durationMs > 0 ? qBound(0.0, double(e.file.resumeMs) / double(e.file.durationMs), 1.0) : 0.0}};
 }
 
 QVariantList SeriesModel::seasonList(const Show &s) const

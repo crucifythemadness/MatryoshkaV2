@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Document version | 0.4 |
-| Software version | 0.4.0 (milestone M4) |
-| Last updated | 2026-10-18 |
+| Document version | 0.7 |
+| Software version | 0.7.0 (integrated mpv) |
+| Last updated | 2026-11-19 |
 | Status | Living document – updated with every milestone |
 
 Parts marked **(planned Mx)** describe the agreed design of a later milestone. They are not implemented yet.
@@ -69,6 +69,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | F15 | Counts total/online/offline, size total and per resource | `LibraryModel` stats, `LibraryStatsCard.qml`, `FolderRow.qml` | M2 ✔ |
 | F15a | View modes: table (M2), poster grid (M4), card list (0.6.7) | `library.viewMode`, `LibraryToolbar.qml`, `LibraryCardList.qml` | 0.6.7 ✔ |
 | F16 | Playback via MPC-HC (Windows) / mpv (Linux) with configurable switches; play count / last played; minimize while playing | `PlayerProfile`, `PlayerController`, `PlayerSettingsPage.qml` | M3 ✔ |
+| F16a | Integrated player "mpv integrated" (libmpv inside MatryoshkaV2, own controls, remote keys); resume position for both mpv kinds with "Resume / Start over" and progress bars | `LibMpv`, `MpvItem`, `PlayerView.qml`, `ResumePolicy`, `ResumeDialog.qml` | 0.7.0 ✔ |
 | F17 | TMDB posters/metadata (plot, genres, rating, director, cast, backdrop), language preference + fallback, 6-month rule, Fix Match, poster grid | `TmdbService`, `TmdbCache`, `TmdbMatcher`, `TmdbController`, `FixMatchDialog.qml`, `LibraryGrid.qml` | M4 ✔ |
 | F18 | Backup/restore of settings, scan folders, library and covers (one ZIP, parts selectable) | `BackupArchive`, `BackupRestoreController`, `BackupDialog.qml`, `RestoreDialog.qml` | M5 ✔ |
 | F19 | About dialog (version, build date, Qt, compiler, system, license, developers, TMDB notice, About Qt, remote control keys) | `AboutDialog.qml`, `RemoteKeysPage.qml`, `BuildInfo` | M5 ✔, About Qt 0.6.4, Remote control 0.6.11 |
@@ -145,8 +146,10 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `duplicatedetector` | Moved-file matching and duplicate groups (size + overall bitrate + duration) |
 | `librarystore` | `ILibraryStore` interface + `JsonLibraryStore` (`library.json`, compact, atomic; format version 2, migrates version 1 on load) |
 | `libraryscanner` | Worker: discover → classify → parallel MediaInfo read → finalize; injectable reader for tests |
-| `playerprofile` | `PlayerSettings` (config section `player`) and the MPC-HC / mpv command lines; player auto-detection (registry, Program Files, PATH) |
-| `mpvipcwatcher` | mpv JSON IPC client: reports when mpv's video window exists (`vo-configured`) |
+| `playerprofile` | `PlayerSettings` (config section `player`, kinds `mpc-hc` / `mpv` / `mpv-embedded`) and the MPC-HC / mpv command lines (incl. `--start`); `embeddedOptions()`: libmpv options for the integrated player; player auto-detection (registry, Program Files, PATH) |
+| `mpvipcwatcher` | mpv JSON IPC client: reports when mpv's video window exists (`vo-configured`), polls `time-pos` (1 s) and observes `duration`; `stopped(pos, dur)` when mpv closes the channel (0.7.0) |
+| `libmpv` | Loads libmpv at run time (`QLibrary`, like MediaInfo; `libmpv-2.dll` / `libmpv.so.2`), function pointers typed from the vendored headers (`third_party/mpv/include`), client API major 2 required; `tryLoad()` for tests (0.7.0) |
+| `resumepolicy` | When a stopped playback keeps a position (≥ 1 min, not within 2 min / 5 % of the end) and when Play offers it; `formatTime` (0.7.0) |
 | `instancechannel` | Single instance per data folder (0.6.12): the instance holding `instance.lock` listens on a local socket (named pipe / Unix socket, current user only, name from a hash of the data folder); a later start sends its arguments and exits; `activationRequested(mediaCenter)`; `--mediacenter` |
 | `tmdbcache` | `TmdbMovie` + local cache (`tmdb/<id>.json`, `covers/<id>.jpg`, `covers/<id>_backdrop.jpg`); refresh after 150 days, expiry after 180 days |
 | `tmdbmatcher` | Title normalisation (case, accents, ä→ae, punctuation), similarity (Levenshtein), year rule, best candidate |
@@ -158,7 +161,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 ### 5.3 Level 2 – app (`src/app`, `qml/`)
 | Unit | Responsibility |
 |---|---|
-| `main.cpp` | Application setup: name (fixes the data folder), instance lock + pending restore, single instance (`InstanceChannel`: listen, or hand over and exit), bundled fonts, Basic style, loads `Main.qml` |
+| `main.cpp` | Application setup: name (fixes the data folder), instance lock + pending restore, single instance (`InstanceChannel`: listen, or hand over and exit), OpenGL scene graph when `player.kind` is `mpv-embedded` (0.7.0), bundled fonts, Basic style, loads `Main.qml` |
 | `qmlforeign.h` | Registers `AppConfig` as QML type and the `InstanceChannel` created in `main.cpp` as QML singleton |
 | `BuildInfo` (singleton) | AppInfo for QML |
 | `WindowHelper` (singleton) | Per-screen available geometry, physical resolution, screen at point; `keyName()` for the key test (0.6.13); `isPlayKey()`: media Play / Play-Pause and Ctrl+P, used by the poster wall and both detail overlays (0.6.14) |
@@ -169,7 +172,9 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `LibraryFilterProxy` | Kind (`mediaType`: Movies / Series switch), search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles; episodes of a show in season/episode order) |
 | `ScanController` | Owns the scanner's worker thread; queues/merges requests; applies results; auto-scan logic; toast messages |
 | `MediaInfoStatus` (singleton) | MediaInfo availability/version/path for the settings page |
-| `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page |
+| `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page. 0.7.0: `embeddedPlayRequested` for the integrated player, resume (`playerresume.cpp`: one `MpvIpcWatcher` per external mpv, `embeddedStopped`, `resumeOffer`), `libmpvVersion`, `embeddedReady` (OpenGL active), `embeddedOptions` |
+| `MpvItem` (`mpvitem.cpp`, `mpvitem_events.cpp`, `mpvitem_p.h`) | `QQuickFramebufferObject`: libmpv render API (OpenGL) into the item's FBO; properties position/duration/paused/ended/tracks/volume, commands, `finished(pos, dur, reachedEnd)`. `MpvHandle` is shared by item and renderer (render context freed before mpv); `MpvNotifier` queues mpv's callbacks to the GUI thread; a file waits until the render context exists (`renderReady`), because `vo=libmpv` fails without one |
+| `PlayerView.qml`, `ResumeDialog.qml` | The integrated player over the whole window: video, controls that hide after 3 s (seek bar, ±10 s, play/pause, stop, audio/subtitle cycling, volume), remote keys; "Resume at … / Start over" (emits only after it has fully closed, so the player keeps the focus) |
 | `TmdbController` | Owns `TmdbCache`, `TmdbShowCache` + `TmdbService`; matches shows too (one request per show), completes new seasons; applies Settings › TMDB; startup refresh and auto match; Fix Match API; links the cache into `LibraryModel` (display titles, posters, details) |
 | `BackupRestoreController` | Backup, inspect and restore on the thread pool with progress and Cancel; category sizes; data folder; restart to finish a restore
 | `WakeController` | Wake-on-LAN run: sends the packet (again every 15 s), TCP check of the share ports, done when the volume is online, 60 s limit, Cancel; `WakeDialog.qml` shows it |
@@ -294,6 +299,8 @@ For a machine providing network shares that sleeps or hibernates (its folders ar
    * Measured on Windows: player window after 573 ms, minimized after 1087 ms.
    * The window is minimized with `WindowHelper::minimizeWithoutActivation()` (Windows: `SW_SHOWMINNOACTIVE`). Qt's `showMinimized()` activates the window, so a full-screen MPC-HC lost the focus and minimized itself to the taskbar. Afterwards `PlayerWindow::activate()` brings the MPC-HC window to the foreground and restores it if needed.
 6. When the player process exits, `PlayerController` emits `playbackFinished` and the window is restored (`WindowHelper::restoreToForeground`: `SW_RESTORE`, then `SetForegroundWindow` with `AttachThreadInput` to the current foreground thread, because a background process may not take the foreground otherwise; then the full-screen/windowed geometry is re-applied). MPC-HC (0.6.9): if a window of the same executable is still open, the file was handed to an already running instance; the controller polls (1 s) until that window is gone, then emits `playbackFinished`. A player quit before its window was seen stops the minimize watch, so MatryoshkaV2 is not minimized afterwards. mpv (no window enumeration) keeps the rule "a run under 5 s = handed over, stay minimized".
+7. **Resume (0.7.0).** `playFile` first asks `PlayerController::resumeOffer`; for the mpv kinds a stored position that `ResumePolicy::shouldOffer` accepts opens `ResumeDialog` ("Resume at 1:12:05" / "Start over"), which calls `play(id, screen, startMs)`. External mpv always gets the IPC channel (not only for minimize) and `--start=<s>`; its watcher reports the last polled `time-pos` when mpv quits, and `ResumePolicy::positionToStore` turns it into `resume` (0 clears it). MPC-HC keeps its own position memory and gets no prompt.
+8. **mpv integrated (0.7.0).** No process: `embeddedPlayRequested` → `Main.qml` remembers the focused item, applies the player screen (with the player's "Full screen" option the window covers the whole display, `screenGeometry`, whatever the taskbar option says) and opens `PlayerView`, which loads the file into `MpvItem` (`start` option set before `loadfile`, because loadfile's option argument changed in mpv 0.38 and Ubuntu 24.04 ships 0.37). Stop (Back/Esc/Stop key, right click), the end of the file (with "Close when the movie ends") or closing the app call `embeddedStopped` → resume; the previous window state and focus come back. Needs the OpenGL scene graph: until the restart after choosing the player, Play reports "Restart MatryoshkaV2…"; without libmpv it reports that too.
 
 ### 6.7 TMDB
 1. **Start:** `TmdbController` loads the cache. Once config and library are wired and TMDB is usable (enabled + key), it waits 1.5 s, then refreshes movies older than 150 days. With *auto match* it also matches files never tried (`tmdbId == 0`, no `tmdbChecked`, not manual).
@@ -348,7 +355,7 @@ Fallback: `dev:<device>`. It is not stable across reboots and is used only when 
 * The display path is the current mount root + relative path, or the last known mount root for offline volumes.
 
 ### 7.3 Window rules
-* "Full screen" means a frameless window over the **available** geometry, not `Window.FullScreen`, so the taskbar stays reachable. F11 toggles. A taskbar or resolution change while in full screen re-applies the geometry (`WindowHelper.screensChanged`).
+* "Full screen" means a frameless window over the **available** geometry, not `Window.FullScreen`, so the taskbar stays reachable. F11 toggles. Since 0.6.19 Settings › General › "Keep the taskbar visible in full screen" (`general.fullscreenKeepTaskbar`, default on) can switch to the whole **screen** geometry; Windows then puts the taskbar behind the window while MatryoshkaV2 is active. The change applies at once (`Main.qml` `keepTaskbar` binding). The integrated player's full screen always uses the whole screen. A taskbar or resolution change while in full screen re-applies the geometry (`WindowHelper.screensChanged`).
 * The minimum for full screen is 1920×1080 device pixels: logical size × devicePixelRatio, so 4K at 150 % qualifies.
 * Windowed geometry is saved 500 ms after the last move or resize. Full-screen geometry is never saved.
 
@@ -396,9 +403,12 @@ All terms must match (AND). Technical tokens: `4k 2160p uhd 1080p 720p sd`, `hev
 | volume 0–100 (-1 = player's own) | `/volume N` | `--volume=N` |
 | mute | `/mute` | `--mute=yes` |
 | new instance / background / view preset | `/new`, `/nofocus`, `/viewpreset 1–3` | – |
-| window detection (minimize while playing) | window enumeration, no argument | `--input-ipc-server=<channel>` (left out if the user's extra arguments set their own) |
+| window detection (minimize while playing), resume position | window enumeration, no argument | `--input-ipc-server=<channel>`, always since 0.7.0 (left out if the user's extra arguments set their own; then no resume) |
+| resume (0.7.0) | – (MPC-HC remembers positions itself) | `--start=<seconds>` |
 | preferred languages | from MPC-HC's own settings | `--alang=de,en --slang=de` |
 | extra arguments | appended (split like a shell) | inserted before `--` |
+
+**mpv integrated** has no command line. `PlayerProfile::embeddedOptions()` gives the libmpv options: fixed `hwdec=auto-safe`, `keep-open=yes`, `osc=no`, `input-default-bindings=no`, `input-vo-keyboard=no`, `osd-level=0`, `terminal=no`, then volume, mute, `alang`/`slang`, then the extra arguments written as `--name=value`, `--flag` (= yes) or `--no-flag` (= no). Later entries win; other entries are ignored and listed in Settings › Player.
 
 The executable is found as follows. MPC-HC: the configured path, then `HKCU/HKLM\Software\MPC-HC\MPC-HC\ExePath`, then `C:\Program Files\MPC-HC\mpc-hc64.exe`, then PATH. mpv: the configured path, then PATH, then `C:\Program Files\mpv\mpv.exe`. The Windows default is MPC-HC and the Linux default is mpv; both can be chosen on both platforms.
 
@@ -452,7 +462,7 @@ All files are written atomically with `QSaveFile`. The JSON layer sits behind sm
 ### 8.2 `config.json`
 ```json
 {
-  "general": { "startFullscreen": true, "startMode": "library", "fontScale": 1.0 },
+  "general": { "startFullscreen": true, "fullscreenKeepTaskbar": true, "startMode": "library", "fontScale": 1.0 },
   "window":  { "x": 248, "y": 108, "width": 2048, "height": 1152, "screen": "\\\\.\\DISPLAY1", "configured": true },
   "layout":  {
     "windowed":   { "foldersPanel": 340, "detailsPane": 420, "col.drive": 150, "col.codec": 112 },
@@ -467,7 +477,7 @@ All files are written atomically with `QSaveFile`. The JSON layer sits behind sm
                  "audioLanguage": "", "subtitleLanguage": "", "extraArguments": "", "minimizeWhilePlaying": true }
 }
 ```
-Every `AppConfig` setter saves immediately and only when the value changed. Feature areas get their own sections. `AppConfig::section()` merges the stored values over `AppConfig::defaultSection()`, the single place for defaults. QML pages use `sectionValue()` / `setSectionValue()` and bind through `revision`. Table column widths (`col.<key>`) live in the layout sets.
+`player.kind` is `mpc-hc`, `mpv` or `mpv-embedded` (0.7.0; read by `main.cpp` before the window exists to choose the OpenGL scene graph). Every `AppConfig` setter saves immediately and only when the value changed. Feature areas get their own sections. `AppConfig::section()` merges the stored values over `AppConfig::defaultSection()`, the single place for defaults. QML pages use `sectionValue()` / `setSectionValue()` and bind through `revision`. Table column widths (`col.<key>`) live in the layout sets.
 
 ### 8.4 `library.json`
 ```json
@@ -481,7 +491,7 @@ Every `AppConfig` setter saves immediately and only when the value changed. Feat
   "subs":  [ { "lang": "de", "fmt": "UTF-8", "title": "", "def": false, "forced": true } ],
   "tmdb": 12345, "plays": 2, "played": "2026-10-18T19:36:05.120Z" } ] }
 ```
-Keys are short because the file holds one object per video. Dates carry **milliseconds**, because the scanner compares the stored mtime exactly. `type` is `movie` or `episode` (format version 2, M6). Episodes add `show`, `showYear`, `s` (season, 0 = Specials), `e` (episode, omitted if unknown), `e2` (last episode of a multi-episode file), `epTitle` and, once matched, `tmdbShow` (TMDB TV id; never mixed with the movie id `tmdb`). `typeManual: true` marks a kind chosen by the user. `title`/`year` hold the show for episodes. `tmdb` is set from M4 on. `plays`/`played` (play count, last played) are written once a movie has been played and survive rescans and moves. `tmdbManual: true` marks a "Fix match" choice; `tmdbChecked` (date) records an automatic attempt, also when nothing was found.
+Keys are short because the file holds one object per video. Dates carry **milliseconds**, because the scanner compares the stored mtime exactly. `type` is `movie` or `episode` (format version 2, M6). Episodes add `show`, `showYear`, `s` (season, 0 = Specials), `e` (episode, omitted if unknown), `e2` (last episode of a multi-episode file), `epTitle` and, once matched, `tmdbShow` (TMDB TV id; never mixed with the movie id `tmdb`). `typeManual: true` marks a kind chosen by the user. `title`/`year` hold the show for episodes. `tmdb` is set from M4 on. `plays`/`played` (play count, last played) are written once a movie has been played and survive rescans and moves. `resume` (ms, 0.7.0) is where an mpv playback was stopped; written only when > 0, kept across rescans, taken from the newer playback when a re-map merges duplicates, cleared by Mark watched / unwatched. `tmdbManual: true` marks a "Fix match" choice; `tmdbChecked` (date) records an automatic attempt, also when nothing was found.
 
 ### 8.5 TMDB cache (`tmdb/`, `covers/`) and config
 ```json
@@ -601,17 +611,19 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | `tst_duplicatedetector` | Moved keeps id/tmdbId/tmdbShowId/addedAt, bitrate mismatch is not a move, renamed title/year drops an automatic match (movie and show) but keeps a manual one, duplicate groups, `library.json` round trip |
 | `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression), renamed folder + file updates the year and drops the old TMDB match (regression 0.6.8) |
 | `tst_mediainforeader` | Loads the shipped `MediaInfo.dll` (copied into the build dir), version, missing file. With `MATRYOSHKA_TEST_MKV=<file>` it also reads a real MKV |
-| `tst_playerprofile` | Exact MPC-HC and mpv command lines (defaults, all switches, `/close` only with `/play`, clamping, monitor), extra-argument splitting, settings round trip, play count persistence |
+| `tst_playerprofile` | Exact MPC-HC and mpv command lines (defaults, all switches, `/close` only with `/play`, clamping, monitor), extra-argument splitting, settings round trip, play count persistence; `--start` (mpv only), `mpv-embedded` round trip, libmpv options (defaults, settings, `--flag`/`--no-flag`, user's value wins, ignored entries), `resume` round trip and kept on rescan |
+| `tst_resumepolicy` | What position is kept (first minute, credits, 95 %, unknown length), offer rule, time format |
+| `tst_libmpv` | Missing and invalid library reported without a crash; the DLL in the build folder loads (client API 2.x), skipped if it was not fetched |
 | `tst_tmdbmatcher` | Normalisation (umlauts, punctuation, accents, &), remakes decided by year, ±1 year, rejection of similar-but-different titles, original title, cache round trip and refresh/expiry ages, TV search results (name / original_name / first_air_date) |
 | `tst_tmdbservice` | Whole pipeline against a fake TMDB (`QTcpServer`): German title + English fallback plot, German poster preferred, textless backdrop, director/cast, files sharing one fetch, cache hit without request, not found after 2 searches, invalid key stops everything, 429 retry, key check, error texts without the key; TV: one search per show for all its files, seasons fetched, placeholder episode name filled from the fallback language, unknown season stored empty, cache reload, show and movie with the same id kept apart, fresh show needs no request, show not found |
-| `tst_mpvipc` | `MpvIpcWatcher` against a fake mpv (`QLocalServer`): sends `observe_property vo-configured`, reports only on `true` and only once, retries until the channel exists; IPC argument only for mpv, the user's own wins |
+| `tst_mpvipc` | `MpvIpcWatcher` against a fake mpv (`QLocalServer`): sends `observe_property vo-configured`, reports only on `true` and only once, retries until the channel exists; IPC argument only for mpv, the user's own wins; last `time-pos` and `duration` reported when mpv closes the channel |
 | `tst_instancechannel` | Second start (on its own thread, like a process) hands over to the listening instance with and without `--mediacenter`; no instance → false; different data folders never meet; name independent of a trailing slash |
 
 ### 12.3 Icon
 `resources/icons/matryoshka.svg` is the source. `matryoshka-iconbake` renders `resources/app.ico` (16–256 px, PNG entries) and `resources/icons/matryoshka.png` (256 px). Both outputs are committed.
 
 ### 12.4 Deployment
-* Windows (available since M1): `scripts\deploy-windows.ps1` produces `deploy-win64\`. It runs a Release build and `windeployqt --release --compiler-runtime --qmldir qml` (Qt DLLs, QML modules, plugins and MinGW runtime), then copies the module's `MatryoshkaV2\qmldir` + `matryoshkav2.qmltypes` (required, otherwise `loadFromModule` fails silently) and the license files. The folder runs without Qt on PATH. Since M2 it also contains `MediaInfo.dll` and its license.
+* Windows (available since M1): `scripts\deploy-windows.ps1` produces `deploy-win64\`. It runs a Release build and `windeployqt --release --compiler-runtime --qmldir qml` (Qt DLLs, QML modules, plugins and MinGW runtime), then copies the module's `MatryoshkaV2\qmldir` + `matryoshkav2.qmltypes` (required, otherwise `loadFromModule` fails silently) and the license files. The folder runs without Qt on PATH. Since M2 it also contains `MediaInfo.dll` and its license. Since 0.7.0 also `libmpv-2.dll` (~115 MB, not in git: `scripts\fetch-libmpv.ps1` downloads the pinned shinchiro build and checks its SHA-256; the deploy script calls it when the DLL is missing, CMake copies it into the build folder when present) and `LICENSES\mpv-NOTICE.txt`. Linux bundles Ubuntu's `libmpv.so.2` and its dependencies the same way as MediaInfo.
 * Since M5 the folder also gets `README.txt` and `LICENSES\` (Qt LGPL notice, MediaInfo, miniz, fonts). From it the script builds the release packages in `dist\` (`-SkipPackages` leaves them out; `-DeployDir/-DistDir` package elsewhere, for test runs):
   * `MatryoshkaV2-<version>-win64.zip`: portable, with one top folder `MatryoshkaV2-<version>\` (made with Windows' `tar.exe`, because `Compress-Archive` fails on long paths).
   * `MatryoshkaV2-<version>-setup.exe`: Inno Setup 6 (`packaging\windows\matryoshkav2.iss`, fixed AppId). Per-user by default (`PrivilegesRequired=lowest`, "all users" selectable), Start-menu entry, optional desktop shortcuts ("MatryoshkaV2" and, since 0.6.13, "MatryoshkaV2 Media Center" with `--mediacenter`, no hotkey; independent tasks `desktopicon` / `desktopiconmc`), English/German, uninstaller. Since 0.6.12 a second Start-menu entry "MatryoshkaV2 Media Center" (`--mediacenter`, shortcut key Ctrl+Shift+F9 since 0.6.13, Ctrl+Alt+M before; task, on by default) for remote controls; Windows only runs shortcut keys of Start-menu and desktop shortcuts. The script is UTF-8 with BOM (German custom message). `[InstallDelete]` clears `qml\` and `MatryoshkaV2\` on updates. Since 0.6.18 the Finished page offers a restart (`NeedRestart()` in `[Code]`, custom `FinishedRestartLabel`) when the task `mediacenterkey` is selected, because Windows picks up the Start-menu hotkey only after a restart; "No" is preselected (`CurPageChanged`), never in silent installs (`WizardSilent`). With the restart choice shown, Inno hides the "Launch MatryoshkaV2" checkbox. The data folder is never touched.
@@ -620,9 +632,9 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
   * removes the GTK 3 theme plugin (it would need the host's GTK)
   * adds the offscreen, minimal and Wayland platform plugins and their Qt libraries
   * copies `libmediainfo.so.0` (loaded at run time) and every library `ldd` reports, except an AppImage-style system list (glibc, libstdc++, GL/EGL, X11/xcb core, Wayland, fontconfig/freetype, ALSA)
-  * sets `RUNPATH` on the copied libraries and adds the launcher `matryoshkav2` (xcb by default), `install-desktop-entry.sh`, the icon, README and licenses.
+  * sets `RUNPATH` `$ORIGIN` on every copied library that does not already use `$ORIGIN` (since 0.7.0 also on those with a system RUNPATH, e.g. libpulse → `/usr/lib/.../pulseaudio`, which otherwise misses `libpulsecommon`) and adds the launcher `matryoshkav2` (xcb by default), `install-desktop-entry.sh`, the icon, README and licenses.
 
-  Result: `matryoshkav2-<version>-linux-x86_64.tar.gz` (≈ 56 MB, 162 libraries), exported as an archive only, because the folder holds symlinks that Windows cannot create without admin rights. `docker/verify-linux-package.sh` unpacks it in a clean `ubuntu:24.04` with typical desktop libraries and checks three things: no `not found` in `ldd`, a start with the offscreen platform, and a start under Xvfb with xcb. A screenshot under Xvfb showed the complete UI. Target: x86_64, glibc ≥ 2.39.
+  Result: `matryoshkav2-<version>-linux-x86_64.tar.gz` (≈ 56 MB, 162 libraries; since 0.7.0 ≈ 145 MB, 321 libraries, because libmpv brings FFmpeg and its codecs), exported as an archive only, because the folder holds symlinks that Windows cannot create without admin rights. `docker/verify-linux-package.sh` unpacks it in a clean `ubuntu:24.04` with typical desktop libraries (since 0.7.0 including ALSA, `libasound2t64`) and checks three things: no `not found` in `ldd`, a start with the offscreen platform, and a start under Xvfb with xcb. A screenshot under Xvfb showed the complete UI. Target: x86_64, glibc ≥ 2.39.
 
 ---
 
@@ -663,6 +675,9 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | AD-33 | Linux: self-contained `.tar.gz` (Qt 6.10.2 + MediaInfoLib bundled) built and verified in Docker | User decision 2026-10-19; Ubuntu's Qt 6.4 is too old; one archive runs on glibc ≥ 2.39 distributions |
 | AD-34 | IR remote support through key presses (FLIRC), no IR/HID code in the app | User request 2026-11-07. FLIRC works on Windows and Linux without drivers and stores its mapping on the dongle; the app only needs complete keyboard operation, which also helps keyboard users |
 | AD-35 | Single instance via the existing `instance.lock` + `QLocalServer`; a second start hands over its arguments | User decision 2026-11-07 (remote hotkey pressed twice, two writers on `library.json`). The lock already decides who owns the data folder; the channel name is derived from the data folder, so test instances stay separate. Launching from the remote uses a Windows Start-menu hotkey instead of a resident key hook |
+| AD-36 | Integrated player through libmpv's render API in a QML item (OpenGL), loaded at run time; the OpenGL scene graph only when that player is chosen (restart) | User decision 2026-11-18: own themed controls over the video, the remote keys as in the Media Center, works on Wayland (mpv's `wid` embedding does not, and no QML can be drawn over a native child window). Direct3D stays the default for everyone else, so the switch carries no risk for MPC-HC users |
+| AD-37 | libmpv bundled (GPL build, MatryoshkaV2 is GPL-3), DLL fetched by script instead of committed | User decision 2026-11-18: works right after installing. The DLL exceeds GitHub's 100 MB file limit; the pinned URL + SHA-256 keep builds reproducible |
+| AD-38 | Resume asks "Resume / Start over"; positions also from the external mpv (IPC), never from MPC-HC | User decision 2026-11-18. MPC-HC has its own position memory; a second one would conflict |
 | AD-24 | Minimize when the player window is visible: MPC-HC by window enumeration, mpv via its IPC (`vo-configured`), 10 s fallback, instead of a fixed delay | User decision 2026-10-18. Start-up time varies (first start, network drive, renderer); a fixed delay is either too short (desktop flashes) or too long. IPC is the only route that also works on Wayland |
 
 ---
@@ -687,6 +702,8 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | API key stored in plain text in `config.json` | Readable by other local users of the same account | Personal, free key; documented |
 | "Same monitor" index | MPC-HC `/monitor N` counts monitors in Windows order; MatryoshkaV2 uses Qt's screen order (normally identical) | Explicit monitor choice in Settings › Player |
 | Linux build only in Docker, not on every change | Linux-only errors are found late (M5 found one: `networkId` did not normalise `\` on Linux) | All tests run in the Docker build; run `scripts\deploy-linux.ps1` before each release |
+| Pinned libmpv build removed from GitHub (shinchiro keeps nightly releases only for a while) | `fetch-libmpv.ps1` fails on a fresh checkout | Keep a copy of the pinned archive; on failure pick a newer build, update URL + SHA-256 and the headers |
+| Integrated player in full screen covers the whole monitor with an OpenGL window (Windows full-screen presentation) | PrintWindow screenshots show a stale frame, so automated tests cannot see the full-screen picture (geometry and keys were verified, the picture by eye only). Dialogs and the toast are QML items, not native windows, so they are not hidden by it | Test screenshots with the player windowed; check full screen by eye on the TV |
 | Linux package not tested on a real desktop with mpv | Playback and window placement on Linux only proven in containers (Xvfb) | Test on a real Linux machine before 1.0.0 |
 
 ---
@@ -722,3 +739,5 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.6.16 | 2026-11-08 | Season choice with the remote (reported 2026-11-08: no way to change the season after the Channel row left the key map): the season chips of `MediaCenterSeriesDetail` are an area of their own (`seasonsFocus`, `seasonRing`). Tab (Yellow) jumps there and back; Up/Down pass through it (it sits between Continue and the episodes); Left/Right move the ring and show the season at once, OK goes to its first episode or toggles "Mark season watched". Key map: Yellow row. Verified with posted keys: Tab → ring on Season 1, Right → Season 2 shown, OK → S02E01, Up → back to the chips. Rings made identical: `BigChip`, `SegmentedControl` and the episode rows use `Theme.focusRing` with `Theme.focusRingWidth` like the posters and Continue (the episode row had a thin `Theme.primary` border); only the small A–Z cells keep `focusRingWidthSm` |
 | 0.6.17 | 2026-11-08 | Stop key: second FLIRC key Ctrl+Shift+% → Ctrl+Shift+S (the RC6 / Windows Media Center default Ctrl+Shift+% cannot be assigned in MPC-HC with a Swiss German keyboard). Key map text only; MatryoshkaV2 itself does nothing on Stop |
 | 0.6.18 | 2026-11-08 | Installer: restart offer on the last page (requested 2026-11-08: the remote hotkey worked only after a reboot). `NeedRestart()` when the Ctrl+Shift+F9 Start-menu entry is installed, "No" preselected, never silent; English/German text explains why. Verified: ISCC compiles (test output in `buildpkgtest`); not run, since a real installation with the same AppId exists on this PC |
+| 0.6.19 | 2026-11-19 | Taskbar in full screen (requested 2026-11-18): Settings › General › "Keep the taskbar visible in full screen" (`general.fullscreenKeepTaskbar`, default on; off = whole screen geometry), applied at once, reset by "Reset all settings". Verified in a scratch instance: 2560×1392 (work area) ↔ 2560×1440 when toggled in full screen |
+| 0.7.0 | 2026-11-19 | Integrated mpv + resume (requested 2026-11-18): third player kind `mpv-embedded` (`LibMpv` run-time loader with vendored headers, `MpvItem` render-API item, `PlayerView.qml` controls and remote keys, OpenGL scene graph chosen in `main.cpp`, "Restart now" in Settings › Player via `BackupRestoreController::restart`); resume for both mpv kinds (`ResumePolicy`, `MediaFile::resumeMs` → `resume`, `ResumeDialog.qml`, `MpvIpcWatcher` position + `--start`, progress bars on posters, cards and episode rows); `scripts/fetch-libmpv.ps1`, libmpv in the Windows and Linux packages; player icons. Verified in a scratch instance with a generated 5-min clip: playback in the window, stop at 2:32 stored, "Resume at 2:32" resumes there, Start over + early stop clears it, progress bar on the Media Center poster, player full screen covers 2560×1440. Not verified: external mpv end-to-end (no mpv.exe on this PC; covered by `tst_mpvipc`), Linux build (Docker not running) |

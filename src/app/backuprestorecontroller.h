@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void restore(const QUrl &file, const QStringList &categories);  // -> restoreStaged
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void restartToFinishRestore();
+    // Plain restart (e.g. the integrated player needs the OpenGL scene graph).
+    Q_INVOKABLE void restart();
     Q_INVOKABLE void openDataFolder() const;
 
 signals:

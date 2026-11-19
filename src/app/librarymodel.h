@@ -56,6 +56,8 @@ public:
         EpisodeRole,
         EpisodeLabelRole,       // "S01E02"
         EpisodeTitleRole,
+        ResumeRole,             // ms where an mpv playback was stopped, 0 = none
+        ProgressRole,           // 0..1 of the resume position, 0 = none
     };
     Q_ENUM(Role)
 
@@ -100,7 +102,12 @@ public:
     QString filePathById(const QString &id) const;      // current absolute path, "" if unknown
     QString volumeNameById(const QString &id) const;
     void markPlayed(const QString &id);
-    // "Watched" is a play count > 0; unwatching resets the count.
+    // Where playback stopped (ResumePolicy decides the value); 0 clears it.
+    void setResumePosition(const QString &id, qint64 positionMs);
+    qint64 resumePosition(const QString &id) const;
+    qint64 durationById(const QString &id) const;
+    // "Watched" is a play count > 0; unwatching resets the count. Both clear
+    // the resume position: the user decided how far they are.
     Q_INVOKABLE void setWatched(const QStringList &ids, bool watched);
 
     // First letters ("A".."Z", "#") that have at least one file of the given

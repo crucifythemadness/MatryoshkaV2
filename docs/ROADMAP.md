@@ -27,6 +27,8 @@
 | – | 0.6.16 | **Season choice with the remote** (reported 2026-11-08): Tab and Up/Down reach the season chips of a show | **done** |
 | – | 0.6.17 | **Stop key** (requested 2026-11-08): Ctrl+Shift+S instead of Ctrl+Shift+% (assignable in MPC-HC) | **done** |
 | – | 0.6.18 | **Installer restart offer** (requested 2026-11-08): restart choice on the last page when the remote hotkey entry is installed | **done** |
+| – | 0.6.19 | **Taskbar in full screen** (requested 2026-11-18): setting "Keep the taskbar visible in full screen" (default on); off = full screen covers the taskbar while MatryoshkaV2 is active | **done** |
+| – | 0.7.0 | **mpv integrated + resume** (requested 2026-11-18): third player choice that plays inside MatryoshkaV2 (libmpv, own controls, remote keys); "Resume / Start over" for movies stopped partway, also with the external mpv; progress bars | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)
