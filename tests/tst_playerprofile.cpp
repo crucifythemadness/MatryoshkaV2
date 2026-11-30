@@ -17,7 +17,29 @@ private slots:
     void mpvStartPosition();
     void embeddedKindRoundTrip();
     void embeddedOptions();
+    void avOptionsDefaults();
+    void avOptionsDecode();
+    void avOptionsExplicit();
+    void avSettingsRoundTrip();
 };
+
+namespace {
+
+// What Settings > Audio & Video adds to an external mpv by default.
+const QStringList kAvDefaults{"--audio-spdif=ac3,eac3,dts,dts-hd,truehd", "--audio-exclusive=yes",
+                              "--audio-channels=auto", "--hwdec=auto-safe"};
+
+using Opt = QPair<QString, QString>;
+
+QString optionValue(const QList<Opt> &opts, const QString &name)
+{
+    for (const Opt &o : opts)
+        if (o.first == name)
+            return o.second;
+    return QStringLiteral("<unset>");
+}
+
+} // namespace
 
 void TestPlayerProfile::mpcHcDefaults()
 {
@@ -55,7 +77,7 @@ void TestPlayerProfile::mpvArguments()
     s.subtitleLanguage = "de";
     const QStringList args = PlayerProfile::arguments(s, "/media/x/-odd name.mkv", 2);
     QCOMPARE(args, QStringList({"--fs", "--screen=1", "--fs-screen=1", "--volume=70", "--alang=de,en",
-                                "--slang=de", "--", "/media/x/-odd name.mkv"}));
+                                "--slang=de"}) + kAvDefaults + QStringList({"--", "/media/x/-odd name.mkv"}));
 }
 
 void TestPlayerProfile::extraArgumentsAreSplit()
@@ -65,7 +87,7 @@ void TestPlayerProfile::extraArgumentsAreSplit()
     s.fullscreen = false;
     s.extraArguments = "--hwdec=auto --title=\"My Movie\"";
     QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0),
-             QStringList({"--hwdec=auto", "--title=My Movie", "--", "f.mkv"}));
+             kAvDefaults + QStringList({"--hwdec=auto", "--title=My Movie", "--", "f.mkv"}));
 
     s.kind = PlayerSettings::Kind::MpcHc;
     s.play = false;
@@ -116,9 +138,9 @@ void TestPlayerProfile::mpvStartPosition()
     s.kind = PlayerSettings::Kind::Mpv;
     s.fullscreen = false;
     QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, QString(), 4321500),
-             QStringList({"--start=4321.5", "--", "f.mkv"}));
+             QStringList({"--start=4321.5"}) + kAvDefaults + QStringList({"--", "f.mkv"}));
     QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, QString(), 120000),
-             QStringList({"--start=120", "--", "f.mkv"}));
+             QStringList({"--start=120"}) + kAvDefaults + QStringList({"--", "f.mkv"}));
     s.kind = PlayerSettings::Kind::MpcHc;   // MPC-HC remembers positions itself
     s.play = false;
     QCOMPARE(PlayerProfile::arguments(s, "C:/f.mkv", 0, QString(), 120000),
@@ -157,6 +179,97 @@ void TestPlayerProfile::embeddedOptions()
     QVERIFY(opts.indexOf(qMakePair(QStringLiteral("hwdec"), QStringLiteral("d3d11va")))
             > opts.indexOf(qMakePair(QStringLiteral("hwdec"), QStringLiteral("auto-safe"))));
     QCOMPARE(ignored, QStringList({"video.mkv"}));
+
+    // Extra arguments also override the Audio & Video settings.
+    s.extraArguments = "--audio-spdif=ac3";
+    const auto over = PlayerProfile::embeddedOptions(s);
+    QVERIFY(over.indexOf(Opt{"audio-spdif", "ac3"}) > over.indexOf(Opt{"audio-spdif", "ac3,eac3,dts,dts-hd,truehd"}));
+}
+
+void TestPlayerProfile::avOptionsDefaults()
+{
+    const PlayerSettings s;
+    const auto opts = PlayerProfile::avOptions(s);
+    QCOMPARE(opts, QList<Opt>({{"audio-spdif", "ac3,eac3,dts,dts-hd,truehd"}, {"audio-exclusive", "yes"},
+                               {"audio-channels", "auto"}, {"hwdec", "auto-safe"}}));
+}
+
+void TestPlayerProfile::avOptionsDecode()
+{
+    PlayerSettings s;
+    s.audioOutput = "decode";
+    s.audioExclusive = false;
+    s.audioChannels = "5.1";
+    s.audioDelayMs = -120;
+    s.audioDevice = "wasapi/{abc}";
+    s.hwdec = "bogus";              // unknown values fall back
+    s.videoQuality = "high";
+    s.deband = true;
+    const auto opts = PlayerProfile::avOptions(s);
+    QCOMPARE(optionValue(opts, "audio-spdif"), QStringLiteral("<unset>"));
+    QCOMPARE(optionValue(opts, "audio-exclusive"), QStringLiteral("<unset>"));
+    QCOMPARE(optionValue(opts, "audio-channels"), QStringLiteral("5.1,stereo"));
+    QCOMPARE(optionValue(opts, "audio-delay"), QStringLiteral("-0.12"));
+    QCOMPARE(optionValue(opts, "audio-device"), QStringLiteral("wasapi/{abc}"));
+    QCOMPARE(optionValue(opts, "hwdec"), QStringLiteral("auto-safe"));
+    QCOMPARE(optionValue(opts, "scale"), QStringLiteral("ewa_lanczossharp"));
+    QCOMPARE(optionValue(opts, "deband"), QStringLiteral("yes"));
+    QCOMPARE(optionValue(opts, "deinterlace"), QStringLiteral("<unset>"));
+
+    // Passthrough with a hand-edited list: unknown codecs and duplicates go.
+    s.audioOutput = "passthrough";
+    s.audioPassthrough = "dts, mp3,dts,truehd";
+    QCOMPARE(optionValue(PlayerProfile::avOptions(s), "audio-spdif"), QStringLiteral("dts,truehd"));
+    s.audioPassthrough = "";   // nothing to pass through = decode
+    QCOMPARE(optionValue(PlayerProfile::avOptions(s), "audio-spdif"), QStringLiteral("<unset>"));
+}
+
+void TestPlayerProfile::avOptionsExplicit()
+{
+    // The integrated mpv keeps running, so "off" must be set explicitly.
+    PlayerSettings s;
+    s.audioOutput = "decode";
+    s.audioExclusive = false;
+    const auto opts = PlayerProfile::avOptions(s, true);
+    QCOMPARE(optionValue(opts, "audio-spdif"), QString());
+    QCOMPARE(optionValue(opts, "audio-exclusive"), QStringLiteral("no"));
+    QCOMPARE(optionValue(opts, "audio-device"), QStringLiteral("auto"));
+    QCOMPARE(optionValue(opts, "audio-delay"), QStringLiteral("0"));
+    QCOMPARE(optionValue(opts, "scale"), QStringLiteral("lanczos"));
+    QCOMPARE(optionValue(opts, "deband"), QStringLiteral("no"));
+    QCOMPARE(optionValue(opts, "deinterlace"), QStringLiteral("no"));
+    // embeddedOptions uses the explicit form.
+    QCOMPARE(optionValue(PlayerProfile::embeddedOptions(s), "deband"), QStringLiteral("no"));
+}
+
+void TestPlayerProfile::avSettingsRoundTrip()
+{
+    PlayerSettings s;
+    s.audioOutput = "decode";
+    s.audioPassthrough = "ac3,dts";
+    s.audioExclusive = false;
+    s.audioDevice = "pipewire/hdmi";
+    s.audioChannels = "7.1";
+    s.audioDelayMs = 250;
+    s.hwdec = "no";
+    s.videoQuality = "high";
+    s.deband = true;
+    s.deinterlace = true;
+    const PlayerSettings t = PlayerSettings::fromJson(s.toJson());
+    QCOMPARE(t.audioOutput, s.audioOutput);
+    QCOMPARE(t.audioPassthrough, s.audioPassthrough);
+    QCOMPARE(t.audioExclusive, false);
+    QCOMPARE(t.audioDevice, s.audioDevice);
+    QCOMPARE(t.audioChannels, s.audioChannels);
+    QCOMPARE(t.audioDelayMs, 250);
+    QCOMPARE(t.hwdec, s.hwdec);
+    QCOMPARE(t.videoQuality, s.videoQuality);
+    QVERIFY(t.deband && t.deinterlace);
+
+    // An old config.json without the new keys gets passthrough.
+    const PlayerSettings old = PlayerSettings::fromJson({{"kind", "mpv-embedded"}});
+    QCOMPARE(old.audioOutput, QStringLiteral("passthrough"));
+    QVERIFY(old.audioExclusive);
 }
 
 QTEST_GUILESS_MAIN(TestPlayerProfile)

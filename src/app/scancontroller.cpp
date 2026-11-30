@@ -131,7 +131,7 @@ ScanRequest ScanController::buildRequest(const QList<ScanRoot> &roots) const
         if (!v.toString().trimmed().isEmpty())
             r.extensions << v.toString().trimmed().toLower();
     if (r.extensions.isEmpty())
-        r.extensions << QStringLiteral("mkv");
+        r.extensions = defaultScanExtensions();
     const QJsonObject mi = m_config->section(QStringLiteral("mediainfo"));
     r.mediaInfo.parseSpeed = MediaInfoReader::parseSpeedFromName(mi.value(QStringLiteral("parseSpeed")).toString());
     r.mediaInfo.readTrackTitles = mi.value(QStringLiteral("readTrackTitles")).toBool(true);

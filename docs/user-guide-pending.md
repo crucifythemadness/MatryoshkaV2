@@ -237,3 +237,26 @@ User-visible changes collected per milestone. The user guide itself
 * With **Full screen** on (Settings › Player › When a movie starts), the movie covers the whole display including the taskbar; afterwards MatryoshkaV2 returns to how it was. With **Close the player when the movie ends** off, the last picture stays until you press Stop.
 * Audio and subtitle languages, volume, mute and extra mpv options (e.g. `--hwdec=d3d11va --deband`) in Settings › Player apply to the integrated player too. Entries that are not mpv options are listed in red below the field.
 * **Continue watching:** when a movie played with mpv (integrated or external) is stopped partway, MatryoshkaV2 remembers the position. The next **Play** asks **"Resume at 1:12:05"** or **"Start over"** (Left/Right choose, OK confirms, Back cancels). Nothing is remembered in the first minute or in the last 2 minutes (closing credits). Posters, cards and episode rows show a thin bar for how far you got. Mark watched / unwatched clears the position. MPC-HC can remember positions by itself (in its own options), so it gets no question.
+
+## 0.7.1 – Sound untouched to the receiver
+
+* **Settings › Audio & Video** (new page, for the integrated and the external mpv): how sound and picture are output. With MPC-HC selected the page only points to MPC-HC's own setting (LAV Audio › Bitstreaming).
+* **Passthrough to the receiver (untouched)**, on by default: Dolby Digital, Dolby Digital Plus, DTS, DTS-HD MA / DTS:X and Dolby TrueHD / Atmos go to the receiver as they are, and the receiver shows e.g. "DTS" instead of "PCM". Each format can be switched off; switched-off and other formats (AAC, FLAC, …) are decoded. Dolby Digital Plus, TrueHD and DTS-HD need HDMI; over an optical or coax S/PDIF cable keep only Dolby Digital and DTS. **Decode in MatryoshkaV2 (PCM)** is the other choice.
+* **Exclusive mode** (Windows, on by default): sound goes out bit for bit, without the Windows mixer and its 48 kHz resampling; needed for TrueHD and DTS-HD. While a movie plays, other programs cannot play sound on that device.
+* **Audio device**: "System default" or a specific output, e.g. the graphics card's HDMI output the receiver is connected to. **Speakers** (As the device reports, 7.1, 5.1, Stereo) apply to decoded sound. **Audio delay** −500 to +500 ms.
+* **Video**: hardware decoding (Auto, Auto copy back, Off), standard or high-quality scaling, deband, deinterlace.
+* During passthrough the player bar shows e.g. **"DTS-HD → receiver"** instead of the volume slider: the volume is set on the receiver.
+* Changes apply to the next movie, also with the integrated player, without restarting MatryoshkaV2. Extra arguments in Settings › Player still override these settings.
+
+## 0.7.2 – More file formats
+
+* The scanner now finds **MKV, MP4/M4V, M2TS/MTS, TS and WebM** files, not only MKV. Press "Scan all" once to add such files to an existing library.
+* **Settings › Scan & MediaInfo › File types**: one chip per format (MKV, MP4, Blu-ray (M2TS), TS recordings, WebM, AVI, MOV); AVI and MOV are off by default. **More extensions** takes anything else (e.g. `mpg, wmv`), without guarantee.
+* **Blu-ray and DVD folders** (`BDMV`, `VIDEO_TS`) are skipped: they hold menus, extras and playlists as numbered files, not single movies. Remux the main movie into one file (e.g. M2TS or MKV) to have it in the library. ISO images are not supported.
+* TS recordings often have no language tags and no chapters, so their audio column may stay empty.
+* The passthrough label in the integrated player is shown in full, e.g. "Dolby Digital Plus → receiver".
+
+## 0.7.3 – What goes to the receiver
+
+* During passthrough the player bar shows the full format, the channels and the bitrate of the audio track that is playing, e.g. **"DTS-HD Master Audio 5.1 · 2304 kbps → receiver"** or **"Dolby Digital Plus with Dolby Atmos 5.1 · 768 kbps → receiver"**. It changes with the audio track (Tab). If only "DTS" is switched on in Settings › Audio & Video, a DTS-HD track shows **"DTS core"**: the receiver gets the core, not the HD part.
+* Audio bitrates are shown in **kbps** everywhere (e.g. "640 kbps"); video bitrates stay in Mb/s.

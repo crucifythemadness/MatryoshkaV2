@@ -23,11 +23,15 @@ struct ScanRoot
     bool network = false;
 };
 
+// Officially supported containers (0.7.2). Used as the config default and
+// as the fallback for an empty list. AVI/MOV can be added in Settings › Scan.
+QStringList defaultScanExtensions();
+
 struct ScanRequest
 {
     QList<ScanRoot> roots;
     QList<MediaFile> existing;          // whole library; entries outside `roots` pass through untouched
-    QStringList extensions{QStringLiteral("mkv")};
+    QStringList extensions = defaultScanExtensions();
     int threads = 4;                    // MediaInfo reads in parallel (1..4)
     int networkThreads = 2;             // used instead if any root is on a network volume
     MediaInfoReader::Options mediaInfo;
@@ -79,6 +83,9 @@ public:
 
     // true if `file` lies below one of `roots` (same volume, inside the folder).
     static bool isCovered(const MediaFile &file, const QList<ScanRoot> &roots);
+
+    // true if a folder segment of `relativePath` is BDMV or VIDEO_TS.
+    static bool isInsideDiscFolder(const QString &relativePath);
 
 public slots:
     void scan(const ScanRequest &request);

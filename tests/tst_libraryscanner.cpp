@@ -23,6 +23,7 @@ private slots:
     void renamedFolderUpdatesYearAndRematches();
     void keepsEntriesOfUnscannedRoots();
     void extensionFilter();
+    void skipsDiscFolders();
     void cancelAppliesNothing();
 
 private:
@@ -212,12 +213,39 @@ void TestLibraryScanner::extensionFilter()
     write("a.mkv", 10);
     write("b.MKV", 10);
     write("c.mp4", 10);
+    write("d.m2ts", 10);
+    write("e.ts", 10);
+    write("f.webm", 10);
+    write("g.avi", 10);
     LibraryScanner scanner;
     scanner.setReader([](const QString &) { return std::optional<MediaFile>(MediaFile{}); });
     ScanRequest r = request();
+    QCOMPARE(scanner.run(r).files.size(), 6); // the defaults: everything but .avi
+    r.extensions = {"mkv"};
     QCOMPARE(scanner.run(r).files.size(), 2);
-    r.extensions = {"mkv", ".mp4"};
+    r.extensions = {"mkv", ".avi"};
     QCOMPARE(scanner.run(r).files.size(), 3);
+}
+
+void TestLibraryScanner::skipsDiscFolders()
+{
+    write("Dune (2021)/Dune.m2ts", 10);
+    write("Avatar (2009)/BDMV/STREAM/00001.m2ts", 10);
+    write("Avatar (2009)/BDMV/STREAM/00002.m2ts", 10);
+    write("Camera/AVCHD/bdmv/stream/00000.mts", 10);
+    write("Heat (1995)/VIDEO_TS/VTS_01_1.vob", 10);
+    write("Odd/BDMV.mkv", 10); // a file named like a disc folder is kept
+    LibraryScanner scanner;
+    scanner.setReader([](const QString &) { return std::optional<MediaFile>(MediaFile{}); });
+    ScanRequest r = request();
+    r.extensions << "vob";
+    QCOMPARE(scanner.run(r).files.size(), 2);
+
+    QVERIFY(LibraryScanner::isInsideDiscFolder("X/BDMV/STREAM/00001.m2ts"));
+    QVERIFY(LibraryScanner::isInsideDiscFolder("X\\video_ts\\VTS_01_1.vob"));
+    QVERIFY(!LibraryScanner::isInsideDiscFolder("BDMV"));
+    QVERIFY(!LibraryScanner::isInsideDiscFolder("X/BDMV.mkv"));
+    QVERIFY(!LibraryScanner::isInsideDiscFolder("X/MyBDMV/a.mkv"));
 }
 
 void TestLibraryScanner::cancelAppliesNothing()

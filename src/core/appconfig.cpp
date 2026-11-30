@@ -1,6 +1,7 @@
 #include "appconfig.h"
 
 #include "jsonfile.h"
+#include "libraryscanner.h"
 #include "paths.h"
 #include "playerprofile.h"
 #include "tmdbservice.h"
@@ -158,7 +159,7 @@ QJsonObject AppConfig::defaultSection(const QString &name)
                      {"threads", 4},
                      {"networkThreads", 2},
                      {"pollSeconds", 5}, // drive online/offline check, 2–30 s
-                     {"extensions", QJsonArray{"mkv"}}}},
+                     {"extensions", QJsonArray::fromStringList(defaultScanExtensions())}}},
         {QStringLiteral("mediainfo"),
          QJsonObject{{"parseSpeed", "normal"}, {"libraryPath", ""}, {"readTrackTitles", true}}},
         {QStringLiteral("library"),
@@ -200,8 +201,14 @@ QVariant AppConfig::sectionValue(const QString &section, const QString &key) con
 
 void AppConfig::setSectionValue(const QString &section, const QString &key, const QVariant &value)
 {
+    // A JS array from QML (scan.extensions) arrives as a QJSValue, which
+    // QJsonValue::fromVariant turns into null. QtQml registers a converter to
+    // QVariantList, so unwrap through it; core stays free of QML types.
+    QVariant v = value;
+    if (v.metaType().id() >= QMetaType::User && v.canConvert<QVariantList>())
+        v = v.value<QVariantList>();
     QJsonObject stored = m_root.value(section).toObject();
-    stored.insert(key, QJsonValue::fromVariant(value));
+    stored.insert(key, QJsonValue::fromVariant(v));
     setSection(section, stored);
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QQuickFramebufferObject>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -32,6 +33,9 @@ class MpvItem : public QQuickFramebufferObject
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(int volume READ volume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY volumeChanged)
+    // "DTS-HD", "Dolby TrueHD", ... while audio goes to the receiver untouched
+    // (mpv's volume has no effect then); "" when mpv decodes.
+    Q_PROPERTY(QString passthrough READ passthrough NOTIFY passthroughChanged)
 
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
@@ -48,6 +52,7 @@ public:
     QVariantList subtitleTracks() const { return m_subtitleTracks; }
     int volume() const { return m_volume; }
     bool muted() const { return m_muted; }
+    QString passthrough() const { return m_passthrough; }
 
     // Starts mpv on first use. false (and errorOccurred) if libmpv is missing.
     Q_INVOKABLE bool load(const QString &filePath, double startMs);
@@ -74,22 +79,28 @@ signals:
     void endedChanged();
     void tracksChanged();
     void volumeChanged();
+    void passthroughChanged();
     // Playback is over: Stop, or the end of the file was reached.
     void finished(double positionMs, double durationMs, bool reachedEnd);
     void errorOccurred(const QString &text);
 
 private:
     bool ensureStarted();
+    // Sets the entries of m_options that differ from m_applied; true if an
+    // audio-* option changed.
+    bool applyOptions(const MpvHandle &handle);
     void command(const QStringList &args);
     void setPropertyString(const char *name, const QString &value);
     void drainEvents();                                     // mpvitem_events.cpp
     void handlePropertyChange(const void *eventData);       // mpvitem_events.cpp
     void handleEndFile(const void *eventData);              // mpvitem_events.cpp
     void setTracks(const QVariantList &tracks);             // mpvitem_events.cpp
+    void setPassthroughFormat(const QString &format);       // mpvitem_events.cpp
     void resetState();
     void startPendingLoad();
 
     QVariantList m_options;
+    QHash<QString, QString> m_applied;   // options as last set on the running mpv
     bool m_renderReady = false;
     QString m_pendingFile;          // waits for the render context
     double m_pendingStartMs = 0;
@@ -104,4 +115,5 @@ private:
     QVariantList m_subtitleTracks;
     int m_volume = 100;
     bool m_muted = false;
+    QString m_passthrough;
 };

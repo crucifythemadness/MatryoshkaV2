@@ -50,6 +50,16 @@ QString loadedFrom();
 // "client API 2.6", empty if not loaded.
 QString versionText();
 
+struct AudioDevice
+{
+    QString name;          // mpv's --audio-device value, e.g. "wasapi/{…}"
+    QString description;   // e.g. "Lautsprecher (NVIDIA High Definition Audio)"
+};
+
+// The audio outputs mpv can use ("auto" left out). Starts a short-lived mpv
+// instance, so call it from a worker thread. Empty without libmpv.
+QList<AudioDevice> audioDevices();
+
 // For tests: loads from an explicit list of candidates instead of the default
 // ones and reports why it failed. Does not touch the shared instance.
 bool tryLoad(const QStringList &paths, QString *error);

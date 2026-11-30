@@ -7,6 +7,7 @@
 
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QtConcurrent>
 
 MpvIpcWatcher *PlayerController::startResumeWatch(const QString &fileId, const QString &ipcServer)
 {
@@ -69,4 +70,21 @@ QStringList PlayerController::ignoredEmbeddedArguments() const
     QStringList ignored;
     PlayerProfile::embeddedOptions(settings(), &ignored);
     return ignored;
+}
+
+void PlayerController::refreshAudioDevices()
+{
+    // Starting mpv opens the audio system (WASAPI / PipeWire), which can take
+    // a moment, so it never runs on the GUI thread.
+    if (m_audioDevicesPending || !LibMpv::isAvailable())
+        return;
+    m_audioDevicesPending = true;
+    QtConcurrent::run(&LibMpv::audioDevices).then(this, [this](const QList<LibMpv::AudioDevice> &devices) {
+        m_audioDevicesPending = false;
+        QVariantList list;
+        for (const LibMpv::AudioDevice &d : devices)
+            list.append(QVariantMap{{"name", d.name}, {"description", d.description}});
+        m_audioDevices = list;
+        emit audioDevicesChanged();
+    });
 }

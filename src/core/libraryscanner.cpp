@@ -8,6 +8,7 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QThreadPool>
 #include <QTimeZone>
 #include <QUuid>
@@ -22,6 +23,12 @@ QElapsedTimer &monotonicClock()
     return timer;
 }
 } // namespace
+
+QStringList defaultScanExtensions()
+{
+    return {QStringLiteral("mkv"), QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("m2ts"),
+            QStringLiteral("mts"), QStringLiteral("ts"), QStringLiteral("webm")};
+}
 
 LibraryScanner::LibraryScanner(QObject *parent)
     : QObject(parent)
@@ -43,6 +50,20 @@ bool LibraryScanner::isCovered(const MediaFile &file, const QList<ScanRoot> &roo
 {
     for (const ScanRoot &root : roots)
         if (root.volumeId == file.volumeId && VolumeId::isInside(root.relativePath, file.relativePath))
+            return true;
+    return false;
+}
+
+// A Blu-ray or DVD folder holds menus, extras and playlists as numbered
+// streams (00001.m2ts, VTS_01_1.vob), not single movies. Listing them would
+// flood the library with nameless entries; whole-disc support is a later
+// feature. Covers AVCHD camera folders (AVCHD/BDMV/STREAM) as well.
+bool LibraryScanner::isInsideDiscFolder(const QString &relativePath)
+{
+    const QStringList parts = relativePath.split(QRegularExpression(QStringLiteral("[/\\\\]")), Qt::SkipEmptyParts);
+    for (qsizetype i = 0; i + 1 < parts.size(); ++i) // the last part is the file name
+        if (parts[i].compare(QLatin1String("BDMV"), Qt::CaseInsensitive) == 0
+            || parts[i].compare(QLatin1String("VIDEO_TS"), Qt::CaseInsensitive) == 0)
             return true;
     return false;
 }
@@ -72,7 +93,7 @@ void LibraryScanner::discoverRoot(const ScanRoot &root, const QStringList &filte
         Found f;
         f.volumeId = root.volumeId;
         f.relativePath = VolumeId::relativePath(root.mountRoot, info.absoluteFilePath());
-        if (f.relativePath.isEmpty())
+        if (f.relativePath.isEmpty() || isInsideDiscFolder(f.relativePath))
             continue;
         f.absolutePath = info.absoluteFilePath();
         f.size = info.size();

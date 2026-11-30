@@ -15,10 +15,38 @@ FocusScope {
     id: root
 
     property PlayerController player
+    property LibraryModel library
     property bool closeAtEnd: true
     property string fileId
     property string title
     readonly property bool active: fileId.length > 0
+    // MediaInfo's audio tracks of the movie (format, channels, bitRate), in
+    // stream order; mpv's audio track `index` points into this list.
+    readonly property var audioInfo: library && fileId.length > 0 && library.revision >= 0
+                                     ? (library.details(fileId).audio || []) : []
+
+    // "DTS-HD Master Audio 5.1 · 2304 kbps → receiver". The library knows the
+    // commercial name (incl. Atmos / DTS:X) and the bitrate; mpv only says
+    // which family goes out. Without a matching library track mpv's own
+    // profile name is used.
+    function passthroughText(format, tracks, info) {
+        const track = tracks.find(t => t.selected)
+        const lib = track && track.index < info.length ? info[track.index] : null
+        const isDts = format.indexOf("DTS") >= 0
+        const libFormat = lib ? lib.format || "" : ""
+        const sameFamily = isDts ? libFormat.indexOf("DTS") >= 0
+                                 : /Dolby|AC-3|TrueHD|MLP/i.test(libFormat)
+        let parts
+        if (lib && sameFamily && !(format === "DTS" && libFormat.indexOf("DTS-HD") >= 0)) {
+            parts = [libFormat, lib.channels]
+            if (lib.bitRate > 0)
+                parts = [parts.filter(s => s).join(" "), Theme.formatAudioBitRate(lib.bitRate)]
+            return qsTr("%1 → receiver").arg(parts.filter(s => s).join(" · "))
+        }
+        // DTS-HD with only "DTS" switched on: the core goes out, not the HD part.
+        const name = lib && sameFamily ? qsTr("DTS core") : (track && track.codecProfile) || format
+        return qsTr("%1 → receiver").arg([name, track ? track.channels : ""].filter(s => s).join(" "))
+    }
 
     signal closed(string fileId)
     signal errorOccurred(string text)
@@ -301,10 +329,24 @@ FocusScope {
                         onClicked: video.toggleMute()
                     }
                     ThemedSlider {
+                        visible: video.passthrough.length === 0
                         Layout.preferredWidth: Theme.fs(140)
                         from: 0; to: 100; stepSize: 5
                         value: video.volume
                         onMoved: video.setVolume(Math.round(value))
+                    }
+                    // Passthrough: the bitstream goes out untouched, so the
+                    // volume is set on the receiver, not here. At least as wide
+                    // as the slider it replaces; the spacer gives way first,
+                    // the text is cut only when a narrow window has no room.
+                    Text {
+                        visible: video.passthrough.length > 0
+                        Layout.preferredWidth: Math.max(Theme.fs(140), implicitWidth)
+                        text: root.passthroughText(video.passthrough, video.audioTracks, root.audioInfo)
+                        elide: Text.ElideRight
+                        font.family: Theme.fontFamilyMono
+                        font.pixelSize: Theme.monoMd
+                        color: Theme.fgSurfaceVariant
                     }
                 }
             }

@@ -371,6 +371,7 @@ ApplicationWindow {
         anchors.fill: parent
         z: 10
         player: playerController
+        library: libraryModel
         closeAtEnd: appConfig.revision >= 0 && appConfig.sectionValue("player", "closeAfterPlayback") === true
         onClosed: root.leavePlayerScreen()
         onErrorOccurred: (text) => toast.show(text, true)

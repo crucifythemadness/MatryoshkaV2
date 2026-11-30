@@ -80,11 +80,14 @@ void TestMpvIpc::argumentIsPassedToMpv()
     PlayerSettings s;
     s.kind = PlayerSettings::Kind::Mpv;
     s.fullscreen = false;
-    QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, "/run/x.sock"),
-             QStringList({"--input-ipc-server=/run/x.sock", "--", "f.mkv"}));
+    // Only the IPC part is checked; the Audio & Video options sit in between.
+    const QStringList args = PlayerProfile::arguments(s, "f.mkv", 0, "/run/x.sock");
+    QCOMPARE(args.first(), QStringLiteral("--input-ipc-server=/run/x.sock"));
+    QCOMPARE(args.mid(args.size() - 2), QStringList({"--", "f.mkv"}));
     s.extraArguments = "--input-ipc-server=/tmp/mine";  // user's own wins
-    QCOMPARE(PlayerProfile::arguments(s, "f.mkv", 0, "/run/x.sock"),
-             QStringList({"--input-ipc-server=/tmp/mine", "--", "f.mkv"}));
+    const QStringList own = PlayerProfile::arguments(s, "f.mkv", 0, "/run/x.sock");
+    QVERIFY(!own.contains(QStringLiteral("--input-ipc-server=/run/x.sock")));
+    QCOMPARE(own.mid(own.size() - 3), QStringList({"--input-ipc-server=/tmp/mine", "--", "f.mkv"}));
     s.kind = PlayerSettings::Kind::MpcHc;                // MPC-HC never gets it
     s.extraArguments.clear();
     s.play = false;

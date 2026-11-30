@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Document version | 0.7 |
-| Software version | 0.7.0 (integrated mpv) |
-| Last updated | 2026-11-19 |
+| Software version | 0.7.3 (passthrough details) |
+| Last updated | 2026-11-30 |
 | Status | Living document – updated with every milestone |
 
 Parts marked **(planned Mx)** describe the agreed design of a later milestone. They are not implemented yet.
@@ -27,7 +27,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 
 ### 1.3 Scope of version 1.0.0
 * Windows 10/11 and Linux. C++20, Qt 6.10 with QML.
-* Container formats: MKV only. The extension list is configurable for later formats.
+* Container formats (0.7.2): MKV, MP4/M4V, M2TS/MTS (single remuxes), TS and WebM by default; AVI and MOV optional (Settings › Scan). Blu-ray/DVD folders (`BDMV`, `VIDEO_TS`) and ISO images are not supported as one entry; the scanner skips disc folders.
 * Movies and, since M6, TV series (episodes recognised automatically, grouped by show; see §7.6.1).
 * Player: MPC-HC (Windows) and mpv (Linux) via command line.
 * Optional TMDB integration with the user's own API key.
@@ -61,7 +61,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | F9 | Two modes: Library and Media Center (poster wall, chips, sorting, A–Z strip, detail overlay; mouse, keyboard or IR remote) | `TopBar.qml`, `MediaCenterView.qml`, `MovieCard.qml`, `AlphabetStrip.qml`, `MediaCenterDetail.qml` | M1 ✔ / M3 ✔, keys 0.6.11 |
 | F9a | Remote control: FLIRC key map in About › Remote control; single instance; `--mediacenter` start and Start-menu hotkey Ctrl+Shift+F9 | `RemoteKeysPage.qml`, `InstanceChannel`, `matryoshkav2.iss` | 0.6.11 / 0.6.12 ✔ |
 | F10 | Matryoshka app icon | `resources/icons/matryoshka.svg`, `tools/iconbake` | M1 ✔ |
-| F11 | Scan for `*.mkv` (extensions configurable) with progress in % and cancel | `LibraryScanner`, `ScanController`, `ScanProgressBar.qml` | M2 ✔ |
+| F11 | Scan for video files (0.7.2: mkv, mp4, m4v, m2ts, mts, ts, webm by default; AVI/MOV and more by choice; disc folders skipped) with progress in % and cancel | `LibraryScanner`, `ScanController`, `ScanProgressBar.qml`, `ScanSettingsPage.qml` | M2 ✔, 0.7.2 ✔ |
 | F11a | Automatic scan: manual (default) or at startup + when a drive comes online | `ScanController`, `ScanSettingsPage.qml` | M2 ✔ |
 | F12 | MediaInfo: video, per-track audio, subtitles; resolution, codec and HDR badges; tunable parse speed | `MediaInfoReader`, `BadgeClassifier`, `Badge.qml` | M2 ✔ |
 | F13 | Search incl. technical criteria ("4K", "HEVC", "audio:de"), filter chips, sortable table | `SearchQuery`, `LibraryFilterProxy`, `LibraryTable.qml` | M2 ✔ |
@@ -70,6 +70,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | F15a | View modes: table (M2), poster grid (M4), card list (0.6.7) | `library.viewMode`, `LibraryToolbar.qml`, `LibraryCardList.qml` | 0.6.7 ✔ |
 | F16 | Playback via MPC-HC (Windows) / mpv (Linux) with configurable switches; play count / last played; minimize while playing | `PlayerProfile`, `PlayerController`, `PlayerSettingsPage.qml` | M3 ✔ |
 | F16a | Integrated player "mpv integrated" (libmpv inside MatryoshkaV2, own controls, remote keys); resume position for both mpv kinds with "Resume / Start over" and progress bars | `LibMpv`, `MpvItem`, `PlayerView.qml`, `ResumePolicy`, `ResumeDialog.qml` | 0.7.0 ✔ |
+| F16b | Settings › Audio & Video for both mpv kinds: audio passthrough (bitstream) to the receiver, exclusive mode, audio device, speakers, audio delay, hardware decoding, scaling, deband, deinterlace | `PlayerProfile::avOptions`, `LibMpv::audioDevices`, `AudioVideoSettingsPage.qml` | 0.7.1 ✔ |
 | F17 | TMDB posters/metadata (plot, genres, rating, director, cast, backdrop), language preference + fallback, 6-month rule, Fix Match, poster grid | `TmdbService`, `TmdbCache`, `TmdbMatcher`, `TmdbController`, `FixMatchDialog.qml`, `LibraryGrid.qml` | M4 ✔ |
 | F18 | Backup/restore of settings, scan folders, library and covers (one ZIP, parts selectable) | `BackupArchive`, `BackupRestoreController`, `BackupDialog.qml`, `RestoreDialog.qml` | M5 ✔ |
 | F19 | About dialog (version, build date, Qt, compiler, system, license, developers, TMDB notice, About Qt, remote control keys) | `AboutDialog.qml`, `RemoteKeysPage.qml`, `BuildInfo` | M5 ✔, About Qt 0.6.4, Remote control 0.6.11 |
@@ -145,8 +146,8 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `searchquery` | Parses the search text into AND-combined terms (technical tokens + free text) |
 | `duplicatedetector` | Moved-file matching and duplicate groups (size + overall bitrate + duration) |
 | `librarystore` | `ILibraryStore` interface + `JsonLibraryStore` (`library.json`, compact, atomic; format version 2, migrates version 1 on load) |
-| `libraryscanner` | Worker: discover → classify → parallel MediaInfo read → finalize; injectable reader for tests |
-| `playerprofile` | `PlayerSettings` (config section `player`, kinds `mpc-hc` / `mpv` / `mpv-embedded`) and the MPC-HC / mpv command lines (incl. `--start`); `embeddedOptions()`: libmpv options for the integrated player; player auto-detection (registry, Program Files, PATH) |
+| `libraryscanner` | Worker: discover → classify → parallel MediaInfo read → finalize; injectable reader for tests. 0.7.2: `defaultScanExtensions()` (also the `scan.extensions` default), `isInsideDiscFolder()` |
+| `playerprofile` | `PlayerSettings` (config section `player`, kinds `mpc-hc` / `mpv` / `mpv-embedded`) and the MPC-HC / mpv command lines (incl. `--start`); `avOptions()`: Settings › Audio & Video as mpv options (0.7.1); `embeddedOptions()`: libmpv options for the integrated player; player auto-detection (registry, Program Files, PATH) |
 | `mpvipcwatcher` | mpv JSON IPC client: reports when mpv's video window exists (`vo-configured`), polls `time-pos` (1 s) and observes `duration`; `stopped(pos, dur)` when mpv closes the channel (0.7.0) |
 | `libmpv` | Loads libmpv at run time (`QLibrary`, like MediaInfo; `libmpv-2.dll` / `libmpv.so.2`), function pointers typed from the vendored headers (`third_party/mpv/include`), client API major 2 required; `tryLoad()` for tests (0.7.0) |
 | `resumepolicy` | When a stopped playback keeps a position (≥ 1 min, not within 2 min / 5 % of the end) and when Play offers it; `formatTime` (0.7.0) |
@@ -172,7 +173,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `LibraryFilterProxy` | Kind (`mediaType`: Movies / Series switch), search (`SearchQuery`), facet filters, sorting (natural, case-insensitive titles; episodes of a show in season/episode order) |
 | `ScanController` | Owns the scanner's worker thread; queues/merges requests; applies results; auto-scan logic; toast messages |
 | `MediaInfoStatus` (singleton) | MediaInfo availability/version/path for the settings page |
-| `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page. 0.7.0: `embeddedPlayRequested` for the integrated player, resume (`playerresume.cpp`: one `MpvIpcWatcher` per external mpv, `embeddedStopped`, `resumeOffer`), `libmpvVersion`, `embeddedReady` (OpenGL active), `embeddedOptions` |
+| `PlayerController` | Starts the player as a child process (online + file + executable checks), records the play, reports start/exit for minimize/restore; command preview for the settings page. 0.7.0: `embeddedPlayRequested` for the integrated player, resume (`playerresume.cpp`: one `MpvIpcWatcher` per external mpv, `embeddedStopped`, `resumeOffer`), `libmpvVersion`, `embeddedReady` (OpenGL active), `embeddedOptions`. 0.7.1: `audioDevices` / `refreshAudioDevices` (`LibMpv::audioDevices` on the thread pool) |
 | `MpvItem` (`mpvitem.cpp`, `mpvitem_events.cpp`, `mpvitem_p.h`) | `QQuickFramebufferObject`: libmpv render API (OpenGL) into the item's FBO; properties position/duration/paused/ended/tracks/volume, commands, `finished(pos, dur, reachedEnd)`. `MpvHandle` is shared by item and renderer (render context freed before mpv); `MpvNotifier` queues mpv's callbacks to the GUI thread; a file waits until the render context exists (`renderReady`), because `vo=libmpv` fails without one |
 | `PlayerView.qml`, `ResumeDialog.qml` | The integrated player over the whole window: video, controls that hide after 3 s (seek bar, ±10 s, play/pause, stop, audio/subtitle cycling, volume), remote keys; "Resume at … / Start over" (emits only after it has fully closed, so the player keeps the focus) |
 | `TmdbController` | Owns `TmdbCache`, `TmdbShowCache` + `TmdbService`; matches shows too (one request per show), completes new seasons; applies Settings › TMDB; startup refresh and auto match; Fix Match API; links the cache into `LibraryModel` (display titles, posters, details) |
@@ -198,6 +199,7 @@ This document describes the architecture: building blocks, run-time behaviour, d
 | `TmdbInfo.qml`, `FixMatchDialog.qml`, `FixMatchResult.qml`, `TmdbProgressLine.qml` | TMDB block of the details pane (movies and episodes, "Created by" for shows); manual matching with a Movie / Series switch; progress line with Stop |
 | `TmdbSettingsPage.qml`, `TmdbAttribution.qml` | Settings › TMDB; TMDB logo + required notice |
 | `PlayerSettingsPage.qml` | Settings › Player |
+| `AudioVideoSettingsPage.qml` | Settings › Audio & Video (0.7.1): mpv kinds only, MPC-HC gets a hint to LAV bitstreaming |
 | `SettingsDialog.qml`, `ScanSettingsPage.qml` | Settings sections: General (M1; data folder + reset in M5), Scan & MediaInfo (M2) |
 | `BackupSettingsPage.qml`, `BackupDialog.qml`, `RestoreDialog.qml` | Settings › Backup & Restore and its two dialogs |
 | `AboutDialog.qml`, `RemoteKeysPage.qml` | About MatryoshkaV2 (facts as in Oborcopy + TMDB notice), "About the developers", "About Qt" (the text of `QMessageBox::aboutQt`, themed, scrolls in a low window; the app has no Qt Widgets) and "Remote control" (0.6.11: the FLIRC key table, wider page, scrolls; `openPage("remote")`, Shift+F1). One `page` property switches between them; Backspace goes back, arrows/Page Up/Down scroll |
@@ -274,7 +276,7 @@ For a machine providing network shares that sleeps or hibernates (its folders ar
 2. The roots are queued; a request during a running scan is merged and runs afterwards.
 3. `buildRequest()` adds the current library (`LibraryModel::files()`) and the `scan`/`mediainfo` config sections, and sends the request to the worker thread (queued signal).
 4. The `LibraryScanner::run()` phases:
-   1. **Discover:** `QDirIterator` over each root with the extension filters. Reports "N files found", throttled to 10/s.
+   1. **Discover:** `QDirIterator` over each root with the extension filters. Files below a `BDMV` or `VIDEO_TS` folder are skipped (0.7.2): a disc folder holds menus, extras and playlists as numbered streams, not single movies. Reports "N files found", throttled to 10/s.
    2. **Classify:** a file with the same volume ID + relative path + size + mtime (ms precision) as before is reused **without reading**.
    3. **Read:** new or changed files are read by MediaInfo with `QtConcurrent::blockingMapped` on a local `QThreadPool` (threads 1–4; the network setting applies if any root is on a network volume), in chunks of 25. Percent = done/total × 92. Title/year come from `TitleParser`; re-read files keep their id, `addedAt` and `tmdbId`.
    4. **Finalize (92 → 100):** files under a scanned root that are gone become *vanished*. `DuplicateDetector::matchMoved` pairs vanished with new files (the moved file keeps its identity). The library = untouched entries of other/offline roots + unchanged + updated + new.
@@ -408,7 +410,24 @@ All terms must match (AND). Technical tokens: `4k 2160p uhd 1080p 720p sd`, `hev
 | preferred languages | from MPC-HC's own settings | `--alang=de,en --slang=de` |
 | extra arguments | appended (split like a shell) | inserted before `--` |
 
-**mpv integrated** has no command line. `PlayerProfile::embeddedOptions()` gives the libmpv options: fixed `hwdec=auto-safe`, `keep-open=yes`, `osc=no`, `input-default-bindings=no`, `input-vo-keyboard=no`, `osd-level=0`, `terminal=no`, then volume, mute, `alang`/`slang`, then the extra arguments written as `--name=value`, `--flag` (= yes) or `--no-flag` (= no). Later entries win; other entries are ignored and listed in Settings › Player.
+**mpv integrated** has no command line. `PlayerProfile::embeddedOptions()` gives the libmpv options: fixed `keep-open=yes`, `osc=no`, `input-default-bindings=no`, `input-vo-keyboard=no`, `osd-level=0`, `terminal=no`, then `avOptions(…, true)`, then volume, mute, `alang`/`slang`, then the extra arguments written as `--name=value`, `--flag` (= yes) or `--no-flag` (= no). Later entries win; other entries are ignored and listed in Settings › Player.
+
+**Audio & Video (0.7.1, both mpv kinds).** `PlayerProfile::avOptions()` is the only mapping from the `player` keys to mpv options:
+
+| Key (default) | mpv option |
+|---|---|
+| `audioOutput` (`passthrough`) + `audioPassthrough` (`ac3,eac3,dts,dts-hd,truehd`) | `audio-spdif=<codecs>` (only known codecs, no duplicates; `decode` or an empty list → none). Despite the name this is IEC 61937 bitstreaming, over HDMI as well as S/PDIF |
+| `audioExclusive` (true) | `audio-exclusive=yes` (WASAPI exclusive: no mixer and no 48 kHz resampling; needed for TrueHD / DTS-HD) |
+| `audioDevice` (`auto`) | `audio-device=<name>` |
+| `audioChannels` (`auto`) | `audio-channels=auto` / `7.1,5.1,stereo` / `5.1,stereo` / `stereo` (always set: mpv's own `auto-safe` may fall back to stereo) |
+| `audioDelayMs` (0) | `audio-delay=<s>` (±5 s) |
+| `hwdec` (`auto-safe`) | `hwdec=auto-safe` / `auto-copy` / `no` (always set; replaces the fixed 0.7.0 default) |
+| `videoQuality` (`standard`) | `high` → `scale=cscale=ewa_lanczossharp`, `dscale=mitchell`. Single options instead of `profile=high-quality`, because a profile cannot be undone on the running mpv |
+| `deband`, `deinterlace` (false) | `deband=yes`, `deinterlace=yes` |
+
+The external mpv gets these as `--name=value` before the extra arguments; settings left "off" add nothing there, so its `mpv.conf` still applies. The integrated mpv (`explicitDefaults`) gets every option with an explicit value. The reason is that its instance lives for the whole session. Before each movie, `MpvItem::applyOptions` sets only the values that changed (the last entry per name wins), and runs `ao-reload` when an `audio-*` option changed. Up to 0.7.0, the options were set only when mpv was created, so a changed setting needed a restart. A volume picked with the keys stays for the next movie unless Settings changed it. While audio is passed through, `MpvItem::passthrough` (observed `audio-out-params/format`, `spdif-*`) replaces the volume slider with "<format> → receiver".
+
+`LibMpv::audioDevices()` lists the outputs with a short-lived mpv instance (`vo=null`, `idle=yes`, property `audio-device-list`), on the thread pool. Only the main outputs are kept (`wasapi/…`; on Linux `pipewire/`, `pulse/`, `alsa/`), since an OpenAL or SDL entry would switch mpv away from WASAPI. The page refreshes the list each time it is shown.
 
 The executable is found as follows. MPC-HC: the configured path, then `HKCU/HKLM\Software\MPC-HC\MPC-HC\ExePath`, then `C:\Program Files\MPC-HC\mpc-hc64.exe`, then PATH. mpv: the configured path, then PATH, then `C:\Program Files\mpv\mpv.exe`. The Windows default is MPC-HC and the Linux default is mpv; both can be chosen on both platforms.
 
@@ -468,13 +487,16 @@ All files are written atomically with `QSaveFile`. The JSON layer sits behind sm
     "windowed":   { "foldersPanel": 340, "detailsPane": 420, "col.drive": 150, "col.codec": 112 },
     "fullscreen": { "foldersPanel": 380, "detailsPane": 480 }
   },
-  "scan":      { "autoScan": "manual", "threads": 4, "networkThreads": 2, "pollSeconds": 5, "extensions": ["mkv"] },
+  "scan":      { "autoScan": "manual", "threads": 4, "networkThreads": 2, "pollSeconds": 5, "extensions": ["mkv", "mp4", "m4v", "m2ts", "mts", "ts", "webm"] },
   "mediainfo": { "parseSpeed": "normal", "libraryPath": "", "readTrackTitles": true },
   "library":   { "viewMode": "table", "sortKey": "title", "sortAscending": true },
   "mediacenter": { "sortKey": "title", "sortAscending": true },
   "player":    { "kind": "mpc-hc", "executable": "", "fullscreen": true, "play": true, "closeAfterPlayback": true,
                  "newInstance": false, "monitor": 0, "volume": -1, "mute": false, "viewPreset": 0, "noFocus": false,
-                 "audioLanguage": "", "subtitleLanguage": "", "extraArguments": "", "minimizeWhilePlaying": true }
+                 "audioLanguage": "", "subtitleLanguage": "", "extraArguments": "", "minimizeWhilePlaying": true,
+                 "audioOutput": "passthrough", "audioPassthrough": "ac3,eac3,dts,dts-hd,truehd", "audioExclusive": true,
+                 "audioDevice": "auto", "audioChannels": "auto", "audioDelayMs": 0, "hwdec": "auto-safe",
+                 "videoQuality": "standard", "deband": false, "deinterlace": false }
 }
 ```
 `player.kind` is `mpc-hc`, `mpv` or `mpv-embedded` (0.7.0; read by `main.cpp` before the window exists to choose the OpenGL scene graph). Every `AppConfig` setter saves immediately and only when the value changed. Feature areas get their own sections. `AppConfig::section()` merges the stored values over `AppConfig::defaultSection()`, the single place for defaults. QML pages use `sectionValue()` / `setSectionValue()` and bind through `revision`. Table column widths (`col.<key>`) live in the layout sets.
@@ -609,7 +631,7 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | `tst_badgeclassifier` | Resolution classes incl. scope formats, codec/HDR/DV mapping, channel layouts, language normalisation |
 | `tst_searchquery` | Every token kind, language names/codes, quoted text, drive name, online/offline |
 | `tst_duplicatedetector` | Moved keeps id/tmdbId/tmdbShowId/addedAt, bitrate mismatch is not a move, renamed title/year drops an automatic match (movie and show) but keeps a manual one, duplicate groups, `library.json` round trip |
-| `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression), renamed folder + file updates the year and drops the old TMDB match (regression 0.6.8) |
+| `tst_libraryscanner` | Real temp files + fake reader: discovery, extension filter (0.7.2 defaults), disc folders skipped, unchanged reuse, update/remove, move detection, untouched offline entries, cancel, unchanged after a JSON round trip (regression), renamed folder + file updates the year and drops the old TMDB match (regression 0.6.8) |
 | `tst_mediainforeader` | Loads the shipped `MediaInfo.dll` (copied into the build dir), version, missing file. With `MATRYOSHKA_TEST_MKV=<file>` it also reads a real MKV |
 | `tst_playerprofile` | Exact MPC-HC and mpv command lines (defaults, all switches, `/close` only with `/play`, clamping, monitor), extra-argument splitting, settings round trip, play count persistence; `--start` (mpv only), `mpv-embedded` round trip, libmpv options (defaults, settings, `--flag`/`--no-flag`, user's value wins, ignored entries), `resume` round trip and kept on rescan |
 | `tst_resumepolicy` | What position is kept (first minute, credits, 95 %, unknown length), offer rule, time format |
@@ -741,3 +763,6 @@ Qt Test, run with `ctest --preset windows-mingw-debug` (`QT_QPA_PLATFORM=offscre
 | 0.6.18 | 2026-11-08 | Installer: restart offer on the last page (requested 2026-11-08: the remote hotkey worked only after a reboot). `NeedRestart()` when the Ctrl+Shift+F9 Start-menu entry is installed, "No" preselected, never silent; English/German text explains why. Verified: ISCC compiles (test output in `buildpkgtest`); not run, since a real installation with the same AppId exists on this PC |
 | 0.6.19 | 2026-11-19 | Taskbar in full screen (requested 2026-11-18): Settings › General › "Keep the taskbar visible in full screen" (`general.fullscreenKeepTaskbar`, default on; off = whole screen geometry), applied at once, reset by "Reset all settings". Verified in a scratch instance: 2560×1392 (work area) ↔ 2560×1440 when toggled in full screen |
 | 0.7.0 | 2026-11-19 | Integrated mpv + resume (requested 2026-11-18): third player kind `mpv-embedded` (`LibMpv` run-time loader with vendored headers, `MpvItem` render-API item, `PlayerView.qml` controls and remote keys, OpenGL scene graph chosen in `main.cpp`, "Restart now" in Settings › Player via `BackupRestoreController::restart`); resume for both mpv kinds (`ResumePolicy`, `MediaFile::resumeMs` → `resume`, `ResumeDialog.qml`, `MpvIpcWatcher` position + `--start`, progress bars on posters, cards and episode rows); `scripts/fetch-libmpv.ps1`, libmpv in the Windows and Linux packages; player icons. Verified in a scratch instance with a generated 5-min clip: playback in the window, stop at 2:32 stored, "Resume at 2:32" resumes there, Start over + early stop clears it, progress bar on the Media Center poster, player full screen covers 2560×1440. Not verified: external mpv end-to-end (no mpv.exe on this PC; covered by `tst_mpvipc`), Linux build (Docker not running) |
+| 0.7.1 | 2026-11-30 | Audio & Video settings (requested 2026-11-30: the integrated mpv sent only 48 kHz LPCM to the receiver and sounded quieter than MPC-HC, which bitstreams DTS). New page Settings › Audio & Video (`AudioVideoSettingsPage.qml`) with passthrough as the default (AC3, E-AC3, DTS, DTS-HD, TrueHD), exclusive mode on, device list (`LibMpv::audioDevices`), speakers, audio delay, hardware decoding, scaling, deband, deinterlace; `PlayerProfile::avOptions` for both mpv kinds (command preview shows them). Fix: the integrated player now applies changed options before every movie (`MpvItem::applyOptions` + `ao-reload`), not only at its first start. Player bar shows "<format> → receiver" instead of the volume slider during passthrough. Verified: 21/21 tests (new `avOptions*`, `avSettingsRoundTrip`); scratch instance: page for MPC-HC (hint) and mpv, devices listed, choices stored in `config.json`, command preview `--audio-spdif=… --audio-exclusive=yes --audio-channels=7.1,5.1,stereo --hwdec=no`; a throwaway program against the bundled libmpv accepted every option before and after `mpv_initialize`, and `ao-reload`. Not verified: bitstream to a real receiver (to be done by the user), Linux build |
+| 0.7.2 | 2026-11-30 | More file formats (requested 2026-11-30): `scan.extensions` defaults to mkv, mp4, m4v, m2ts, mts, ts, webm (`defaultScanExtensions()`, also the fallback for an empty list); Settings › Scan › File types as chips per container (MKV, MP4, Blu-ray (M2TS), TS recordings, WebM, AVI, MOV) plus "More extensions" for anything else; files below `BDMV` / `VIDEO_TS` are skipped (`LibraryScanner::isInsideDiscFolder`). Passthrough label in the integrated player no longer cut off ("Dolby Digital Plus → receiver"; at least the slider's width, grows into the spacer). Fixes: a JS array from QML reached `AppConfig::setSectionValue` as `QJSValue` and was stored as `null` (now unwrapped to a list; the old extensions text field had the same problem); the auto-scan and MediaInfo radios on the Scan page formed one exclusive group, so one of them always showed no choice (now two `ButtonGroup`s). Verified: 21/21 tests (`extensionFilter` updated, new `skipsDiscFolders`); scratch instance with libmpv-encoded clips: mkv, mp4, m2ts, ts and webm scanned with title, year, length, codecs and audio, a `BDMV/STREAM/00001.m2ts` and the `.avi` skipped; AVI on + MP4 off stored in `config.json` and the next scan followed it. Not verified: the label during a real passthrough (layout only), Linux build |
+| 0.7.3 | 2026-11-30 | Passthrough details (requested 2026-11-30): the player bar shows what goes to the receiver in full, e.g. "DTS-HD Master Audio 5.1 · 2304 kbps → receiver" / "Dolby Digital Plus with Dolby Atmos 5.1 · 768 kbps". Data: the library's MediaInfo audio track (`Format_Commercial_IfAny`, channels, bitrate) at mpv's audio track `index` (`MpvItem::setTracks`, same stream order); used only if it is of the same family as mpv's `audio-out-params/format` (DTS-HD with only DTS passed shows "DTS core"); fallback mpv `codec-profile` + `demux-channels`. `PlayerView.library` (from `Main.qml`), `passthroughText()`. Audio bitrates everywhere in kbps (`Theme.formatAudioBitRate`, details pane); video/overall stay Mb/s. Verified: 21/21 tests; scratch instance: details pane "192 kbps", label "Dolby Digital Plus 2.0 · 192 kbps → receiver" with a temporary passthrough override (this PC's default output in shared mode does not take a bitstream), removed afterwards. Not verified: a real bitstream on the receiver |

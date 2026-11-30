@@ -146,6 +146,13 @@ QtObject {
         return bps >= 1000000 ? (bps / 1000000).toFixed(1) + " Mb/s" : Math.round(bps / 1000) + " kb/s"
     }
 
+    // Audio streams always in kbps, as receivers and MediaInfo show them:
+    // 1509000 -> "1509 kbps", 640000 -> "640 kbps".
+    function formatAudioBitRate(bps) {
+        if (!bps || bps <= 0) return "–"
+        return Math.round(bps / 1000) + " kbps"
+    }
+
     // 1536 -> "1.5 KB"; binary units, as Windows Explorer shows them.
     function formatBytes(bytes) {
         if (bytes === undefined || bytes < 0) return "–"

@@ -18,6 +18,7 @@ ThemedPopup {
         { label: qsTr("General"), icon: "settings", ready: true },
         { label: qsTr("Scan & MediaInfo"), icon: "refresh", ready: true },
         { label: qsTr("Player"), icon: "mediacenter", ready: true },
+        { label: qsTr("Audio & Video"), icon: "audio", ready: true },
         { label: qsTr("TMDB"), icon: "search", ready: true },
         { label: qsTr("Backup & Restore"), icon: "backup", ready: true },
     ]
@@ -99,6 +100,7 @@ ThemedPopup {
             GeneralSettingsPage { appConfig: root.appConfig; backup: root.backup }
             ScanSettingsPage { appConfig: root.appConfig }
             PlayerSettingsPage { appConfig: root.appConfig; player: root.player; backup: root.backup; screenName: root.screenName }
+            AudioVideoSettingsPage { appConfig: root.appConfig; player: root.player }
             TmdbSettingsPage { appConfig: root.appConfig; tmdb: root.tmdb }
             BackupSettingsPage { controller: root.backup }
         }

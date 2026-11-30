@@ -39,4 +39,5 @@ enum MpvProperty : quint64 {
     PropTrackList,
     PropVolume,
     PropMute,
+    PropAudioOutFormat,
 };

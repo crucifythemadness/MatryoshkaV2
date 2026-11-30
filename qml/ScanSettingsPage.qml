@@ -16,6 +16,51 @@ Flickable {
         return appConfig.revision >= 0 ? appConfig.sectionValue(section, key) : undefined
     }
 
+    // Format groups shown as chips; one chip switches all extensions of its
+    // container. The defaults (first five) match defaultScanExtensions() in C++.
+    readonly property var formats: [
+        { label: "MKV", exts: ["mkv"] },
+        { label: "MP4", exts: ["mp4", "m4v"] },
+        { label: qsTr("Blu-ray (M2TS)"), exts: ["m2ts", "mts"] },
+        { label: qsTr("TS recordings"), exts: ["ts"] },
+        { label: "WebM", exts: ["webm"] },
+        { label: "AVI", exts: ["avi"] },
+        { label: "MOV", exts: ["mov"] }
+    ]
+    readonly property var defaultExtensions: ["mkv", "mp4", "m4v", "m2ts", "mts", "ts", "webm"]
+
+    function extensions() {
+        const list = page.value("scan", "extensions")
+        return list && list.length > 0 ? list : defaultExtensions
+    }
+    function formatOn(exts) {
+        const list = extensions()
+        return exts.some(e => list.indexOf(e) >= 0)
+    }
+    function chipExtensions() {
+        return formats.reduce((all, f) => all.concat(f.exts), [])
+    }
+    function extraExtensions() {
+        const known = chipExtensions()
+        return extensions().filter(e => known.indexOf(e) < 0)
+    }
+    function saveExtensions(list) {
+        // An empty list would find nothing; the C++ side would fall back to
+        // the defaults anyway, so keep the current list instead.
+        if (list.length > 0)
+            appConfig.setSectionValue("scan", "extensions", list)
+    }
+    function toggleFormat(exts, on) {
+        const rest = extensions().filter(e => exts.indexOf(e) < 0)
+        saveExtensions(on ? rest.concat(exts) : rest)
+    }
+    function setExtraExtensions(text) {
+        const extra = text.split(/[ ,;]+/).map(s => s.replace(/^\./, "").toLowerCase()).filter(s => s.length > 0)
+        const known = chipExtensions()
+        const chips = extensions().filter(e => known.indexOf(e) >= 0)
+        saveExtensions(chips.concat(extra.filter(e => chips.indexOf(e) < 0 && known.indexOf(e) < 0)))
+    }
+
     contentHeight: column.implicitHeight
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -34,13 +79,20 @@ Flickable {
         width: page.width - Theme.sp3
         spacing: Theme.sp3
 
+        // Both radio groups share this column; without explicit groups Qt makes
+        // all five mutually exclusive, so one group always showed nothing.
+        ButtonGroup { id: autoScanGroup }
+        ButtonGroup { id: parseSpeedGroup }
+
         SectionLabel { text: qsTr("Automatic scan") }
         ThemedRadio {
+            ButtonGroup.group: autoScanGroup
             text: qsTr("Manual – only when I press \"Scan all\" or rescan a folder")
             checked: page.value("scan", "autoScan") !== "startupAndOnline"
             onToggled: if (checked) page.appConfig.setSectionValue("scan", "autoScan", "manual")
         }
         ThemedRadio {
+            ButtonGroup.group: autoScanGroup
             text: qsTr("At startup and whenever a drive comes online")
             checked: page.value("scan", "autoScan") === "startupAndOnline"
             onToggled: if (checked) page.appConfig.setSectionValue("scan", "autoScan", "startupAndOnline")
@@ -56,28 +108,54 @@ Flickable {
         Hint { text: qsTr("How quickly a drive or network share that goes offline or comes back is noticed. A network share whose machine stops answering is shown offline within about 2 seconds of the next check.") }
 
         SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("File types") }
-        ThemedTextField {
-            Layout.preferredWidth: Theme.fs(260)
-            text: (page.value("scan", "extensions") || ["mkv"]).join(", ")
-            onEditingFinished: {
-                const list = text.split(/[ ,;]+/).map(s => s.replace(/^\./, "").toLowerCase()).filter(s => s.length > 0)
-                page.appConfig.setSectionValue("scan", "extensions", list.length > 0 ? list : ["mkv"])
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.sp2
+            Repeater {
+                model: page.formats
+                FilterChip {
+                    required property var modelData
+                    text: modelData.label
+                    checked: page.formatOn(modelData.exts)
+                    onClicked: {
+                        page.toggleFormat(modelData.exts, checked)
+                        checked = Qt.binding(() => page.formatOn(modelData.exts))
+                    }
+                }
             }
         }
-        Hint { text: qsTr("Comma-separated file extensions. Version 1 is tuned for MKV.") }
+        RowLayout {
+            spacing: Theme.sp3
+            Text {
+                text: qsTr("More extensions")
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: Theme.labelXl
+                color: Theme.fgSurface
+            }
+            ThemedTextField {
+                Layout.preferredWidth: Theme.fs(200)
+                placeholderText: qsTr("e.g. mpg, wmv")
+                text: page.extraExtensions().join(", ")
+                onEditingFinished: page.setExtraExtensions(text)
+            }
+        }
+        Hint { text: qsTr("Blu-ray and DVD folders (BDMV, VIDEO_TS) are skipped: they hold menus and extras, not single movies. Changes apply at the next scan.") }
 
         SectionLabel { Layout.topMargin: Theme.sp4; text: qsTr("MediaInfo analysis") }
         ThemedRadio {
+            ButtonGroup.group: parseSpeedGroup
             text: qsTr("Fast – container headers only")
             checked: page.value("mediainfo", "parseSpeed") === "fast"
             onToggled: if (checked) page.appConfig.setSectionValue("mediainfo", "parseSpeed", "fast")
         }
         ThemedRadio {
+            ButtonGroup.group: parseSpeedGroup
             text: qsTr("Normal (recommended)")
             checked: page.value("mediainfo", "parseSpeed") === "normal"
             onToggled: if (checked) page.appConfig.setSectionValue("mediainfo", "parseSpeed", "normal")
         }
         ThemedRadio {
+            ButtonGroup.group: parseSpeedGroup
             text: qsTr("Thorough – most accurate bitrates, slowest")
             checked: page.value("mediainfo", "parseSpeed") === "thorough"
             onToggled: if (checked) page.appConfig.setSectionValue("mediainfo", "parseSpeed", "thorough")

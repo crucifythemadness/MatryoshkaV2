@@ -83,6 +83,21 @@ bool loadInto(Loaded &l, const QStringList &paths, QString *error)
     return false;
 }
 
+// mpv also lists fallback outputs (OpenAL, SDL, ...). Choosing one of them
+// would switch mpv away from WASAPI / PipeWire, which bitstream best.
+bool isMainOutput(const QString &name)
+{
+#ifdef Q_OS_WIN
+    static const QStringList prefixes{"wasapi/"};
+#else
+    static const QStringList prefixes{"pipewire/", "pulse/", "alsa/"};
+#endif
+    for (const QString &p : prefixes)
+        if (name.startsWith(p) && name.size() > p.size())
+            return true;
+    return false;
+}
+
 Loaded &shared()
 {
     static Loaded instance;
@@ -136,6 +151,45 @@ QString versionText()
         return {};
     const unsigned long v = a->clientApiVersion();
     return QStringLiteral("client API %1.%2").arg(v >> 16).arg(v & 0xffff);
+}
+
+QList<AudioDevice> audioDevices()
+{
+    const Api *a = api();
+    mpv_handle *mpv = a ? a->create() : nullptr;
+    if (!mpv)
+        return {};
+    // A throwaway instance without video: mpv fills audio-device-list for
+    // the default audio output (WASAPI / PipeWire / Pulse / ALSA).
+    a->setOptionString(mpv, "vo", "null");
+    a->setOptionString(mpv, "idle", "yes");
+    a->setOptionString(mpv, "terminal", "no");
+    QList<AudioDevice> devices;
+    mpv_node list{};
+    if (a->initialize(mpv) >= 0 && a->getProperty(mpv, "audio-device-list", MPV_FORMAT_NODE, &list) >= 0) {
+        if (list.format == MPV_FORMAT_NODE_ARRAY) {
+            for (int i = 0; i < list.u.list->num; ++i) {
+                const mpv_node &entry = list.u.list->values[i];
+                if (entry.format != MPV_FORMAT_NODE_MAP)
+                    continue;
+                AudioDevice d;
+                for (int k = 0; k < entry.u.list->num; ++k) {
+                    const mpv_node &v = entry.u.list->values[k];
+                    if (v.format != MPV_FORMAT_STRING)
+                        continue;
+                    if (qstrcmp(entry.u.list->keys[k], "name") == 0)
+                        d.name = QString::fromUtf8(v.u.string);
+                    else if (qstrcmp(entry.u.list->keys[k], "description") == 0)
+                        d.description = QString::fromUtf8(v.u.string);
+                }
+                if (isMainOutput(d.name))
+                    devices << d;
+            }
+        }
+        a->freeNodeContents(&list);
+    }
+    a->terminateDestroy(mpv);
+    return devices;
 }
 
 bool tryLoad(const QStringList &paths, QString *error)

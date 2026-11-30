@@ -27,6 +27,8 @@ class PlayerController : public QObject
     Q_PROPERTY(AppConfig *appConfig MEMBER m_config NOTIFY wiringChanged)
     Q_PROPERTY(LibraryModel *library MEMBER m_library NOTIFY wiringChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    // Settings > Audio & Video: [{name, description}, ...] from libmpv.
+    Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
 
 public:
     explicit PlayerController(QObject *parent = nullptr);
@@ -58,8 +60,14 @@ public:
     Q_INVOKABLE QVariantList embeddedOptions() const;
     Q_INVOKABLE QStringList ignoredEmbeddedArguments() const;
 
+    QVariantList audioDevices() const { return m_audioDevices; }
+    // Asks libmpv for the audio outputs on a worker thread; audioDevicesChanged
+    // follows. Does nothing without libmpv.
+    Q_INVOKABLE void refreshAudioDevices();
+
 signals:
     void wiringChanged();
+    void audioDevicesChanged();
     void playingChanged();
     void message(const QString &text, bool isError);
     void playbackStarted(const QString &fileId);
@@ -113,4 +121,7 @@ private:
 
     QString m_playerExe;                // MPC-HC file name of the running player
     QTimer m_exitPoll;                  // waits for a taken-over player window to close
+
+    QVariantList m_audioDevices;
+    bool m_audioDevicesPending = false;
 };

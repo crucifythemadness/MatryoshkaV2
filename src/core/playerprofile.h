@@ -28,6 +28,19 @@ struct PlayerSettings
     QString extraArguments;        // appended verbatim (split like a shell)
     bool minimizeWhilePlaying = true;
 
+    // Settings > Audio & Video (both mpv players, 0.7.1). Passthrough sends the
+    // listed formats untouched to the receiver, like MPC-HC with LAV bitstreaming.
+    QString audioOutput = QStringLiteral("passthrough");               // "passthrough" | "decode"
+    QString audioPassthrough = QStringLiteral("ac3,eac3,dts,dts-hd,truehd"); // mpv --audio-spdif codecs
+    bool audioExclusive = true;    // WASAPI exclusive: no Windows mixer, needed for TrueHD / DTS-HD
+    QString audioDevice = QStringLiteral("auto");                      // mpv --audio-device
+    QString audioChannels = QStringLiteral("auto");                    // "auto" | "7.1" | "5.1" | "stereo"
+    int audioDelayMs = 0;
+    QString hwdec = QStringLiteral("auto-safe");                       // "auto-safe" | "auto-copy" | "no"
+    QString videoQuality = QStringLiteral("standard");                 // "standard" | "high"
+    bool deband = false;
+    bool deinterlace = false;
+
     static Kind defaultKind();
     static PlayerSettings fromJson(const QJsonObject &json);
     QJsonObject toJson() const;
@@ -46,6 +59,13 @@ QString displayName(PlayerSettings::Kind kind);    // "MPC-HC" | "mpv" | "mpv (i
 // `startMs` > 0 (mpv only) resumes there (--start).
 QStringList arguments(const PlayerSettings &settings, const QString &filePath, int monitorIndex,
                       const QString &ipcServer = QString(), qint64 startMs = 0);
+
+// mpv options from Settings > Audio & Video, shared by both mpv players
+// (libmpv options for the integrated one, --key=value for the external one).
+// Without `explicitDefaults`, settings left at "off" add nothing, so the
+// external mpv keeps its mpv.conf. With it, every setting gets a value: the
+// integrated mpv runs for the whole session and must be able to switch back.
+QList<QPair<QString, QString>> avOptions(const PlayerSettings &settings, bool explicitDefaults = false);
 
 // libmpv options for the integrated player: fixed defaults, the settings, then
 // the extra arguments written as "--key=value", "--flag" or "--no-flag".

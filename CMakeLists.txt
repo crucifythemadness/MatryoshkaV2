@@ -91,6 +91,7 @@ qt_add_qml_module(matryoshkav2
         qml/LibraryStatsCard.qml
         qml/ScanSettingsPage.qml
         qml/PlayerSettingsPage.qml
+        qml/AudioVideoSettingsPage.qml
         qml/MovieCard.qml
         qml/AlphabetStrip.qml
         qml/MediaCenterDetail.qml

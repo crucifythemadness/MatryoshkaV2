@@ -29,9 +29,12 @@
 | – | 0.6.18 | **Installer restart offer** (requested 2026-11-08): restart choice on the last page when the remote hotkey entry is installed | **done** |
 | – | 0.6.19 | **Taskbar in full screen** (requested 2026-11-18): setting "Keep the taskbar visible in full screen" (default on); off = full screen covers the taskbar while MatryoshkaV2 is active | **done** |
 | – | 0.7.0 | **mpv integrated + resume** (requested 2026-11-18): third player choice that plays inside MatryoshkaV2 (libmpv, own controls, remote keys); "Resume / Start over" for movies stopped partway, also with the external mpv; progress bars | **done** |
+| – | 0.7.1 | **Audio & Video settings** (requested 2026-11-30): new Settings page for both mpv players; audio passthrough to the receiver (DTS, TrueHD, …) as the default, exclusive mode, device, speakers, delay, hardware decoding, scaling, deband, deinterlace; changed settings reach the next movie without a restart | **done** |
+| – | 0.7.2 | **More file formats** (requested 2026-11-30): MKV, MP4/M4V, M2TS/MTS, TS, WebM by default, AVI/MOV optional, chips in Settings › Scan; Blu-ray/DVD folders skipped; passthrough label no longer cut off | **done** |
+| – | 0.7.3 | **Passthrough details** (requested 2026-11-30): player bar shows format name (incl. Atmos / DTS:X), channels and bitrate going to the receiver; audio bitrates in kbps everywhere | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)
 ### Other ideas
-* More container formats (MP4, AVI, M2TS) – the scanner's extension list is configurable from M2 on.
+* Blu-ray/DVD folders (`BDMV`, `VIDEO_TS`) and ISO images as one entry each, playing the main title (skipped by the scanner since 0.7.2).
 * SQLite library store behind the `ILibraryStore` interface if the JSON library grows too large.

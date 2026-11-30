@@ -137,11 +137,8 @@ bool MpvItem::ensureStarted()
     }
     auto handle = std::make_shared<MpvHandle>(api, mpv);
     api->setOptionString(mpv, "vo", "libmpv");
-    for (const QVariant &opt : std::as_const(m_options)) {
-        const QStringList kv = opt.toStringList();
-        if (kv.size() == 2 && api->setOptionString(mpv, kv.at(0).toUtf8(), kv.at(1).toUtf8()) < 0)
-            qWarning("mpv: option %s=%s was rejected", qPrintable(kv.at(0)), qPrintable(kv.at(1)));
-    }
+    m_applied.clear();
+    applyOptions(*handle);
     if (api->initialize(mpv) < 0) {
         emit errorOccurred(tr("mpv could not be started."));
         return false;   // the handle's destructor cleans up
@@ -153,6 +150,7 @@ bool MpvItem::ensureStarted()
     api->observeProperty(mpv, PropTrackList, "track-list", MPV_FORMAT_NODE);
     api->observeProperty(mpv, PropVolume, "volume", MPV_FORMAT_DOUBLE);
     api->observeProperty(mpv, PropMute, "mute", MPV_FORMAT_FLAG);
+    api->observeProperty(mpv, PropAudioOutFormat, "audio-out-params/format", MPV_FORMAT_STRING);
     connect(handle->notifier, &MpvNotifier::eventsPending, this, &MpvItem::drainEvents);
     connect(handle->notifier, &MpvNotifier::frameReady, this, &MpvItem::update);
     connect(handle->notifier, &MpvNotifier::renderReady, this, [this]() {
@@ -190,10 +188,46 @@ void MpvItem::setPropertyString(const char *name, const QString &value)
     m_handle->api->setPropertyAsync(m_handle->mpv, 0, name, MPV_FORMAT_STRING, &data);
 }
 
+bool MpvItem::applyOptions(const MpvHandle &h)
+{
+    // The last entry per name wins (extra arguments override the settings),
+    // so a value overridden later is never set in between.
+    QStringList order;
+    QHash<QString, QString> wanted;
+    for (const QVariant &opt : std::as_const(m_options)) {
+        const QStringList kv = opt.toStringList();
+        if (kv.size() != 2)
+            continue;
+        if (!wanted.contains(kv.at(0)))
+            order << kv.at(0);
+        wanted.insert(kv.at(0), kv.at(1));
+    }
+    // Only changed values are set: a volume picked with the keys stays for
+    // the next movie unless Settings changed it. After mpv_initialize,
+    // setting an option sets the property of the same name.
+    bool audioChanged = false;
+    for (const QString &name : std::as_const(order)) {
+        const QString &value = wanted[name];
+        if (m_applied.contains(name) && m_applied.value(name) == value)
+            continue;
+        if (h.api->setOptionString(h.mpv, name.toUtf8(), value.toUtf8()) < 0)
+            qWarning("mpv: option %s=%s was rejected", qPrintable(name), qPrintable(value));
+        m_applied.insert(name, value);
+        audioChanged |= name.startsWith(QLatin1String("audio-"));
+    }
+    return audioChanged;
+}
+
 bool MpvItem::load(const QString &filePath, double startMs)
 {
+    const bool running = m_handle != nullptr;
     if (!ensureStarted())
         return false;
+    // Settings > Audio & Video may have changed since the last movie. The
+    // audio output is opened again so passthrough, device and exclusive mode
+    // take effect.
+    if (running && applyOptions(*m_handle))
+        command({QStringLiteral("ao-reload")});
     resetState();
     m_pendingFile = filePath;
     m_pendingStartMs = startMs;

@@ -137,7 +137,7 @@ Rectangle {
                     required property var modelData
                     flagged: modelData.isDefault
                     heading: modelData.languageName + (modelData.isDefault ? "  ·  " + qsTr("default") : "")
-                    detail: [modelData.format, modelData.channels, Theme.formatBitRate(modelData.bitRate) === "–" ? "" : Theme.formatBitRate(modelData.bitRate), modelData.title].filter(s => s).join("  ·  ")
+                    detail: [modelData.format, modelData.channels, modelData.bitRate > 0 ? Theme.formatAudioBitRate(modelData.bitRate) : "", modelData.title].filter(s => s).join("  ·  ")
                 }
             }
 
