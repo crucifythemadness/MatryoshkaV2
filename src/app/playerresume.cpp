@@ -3,8 +3,10 @@
 #include "playercontroller.h"
 
 #include "libmpv.h"
+#include "paths.h"
 #include "resumepolicy.h"
 
+#include <QDir>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QtConcurrent>
@@ -59,6 +61,13 @@ bool PlayerController::embeddedReady() const
 QVariantList PlayerController::embeddedOptions() const
 {
     QVariantList list;
+    // mpv's own log, overwritten each start: if the player ever hangs again,
+    // it shows what mpv did last (audio output, hwdec, dropped frames).
+    // First, so extra arguments (log-file=…) can still override it.
+    const QString logDir = Paths::dataDir() + QStringLiteral("/logs");
+    if (QDir().mkpath(logDir))
+        list.append(QVariant(QStringList{QStringLiteral("log-file"),
+                                         QDir::toNativeSeparators(logDir + QStringLiteral("/mpv-embedded.log"))}));
     const auto opts = PlayerProfile::embeddedOptions(settings());
     for (const auto &opt : opts)
         list.append(QVariant(QStringList{opt.first, opt.second}));

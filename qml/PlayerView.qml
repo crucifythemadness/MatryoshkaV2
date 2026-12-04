@@ -20,6 +20,7 @@ FocusScope {
     property string fileId
     property string title
     readonly property bool active: fileId.length > 0
+    readonly property bool paused: video.paused
     // MediaInfo's audio tracks of the movie (format, channels, bitRate), in
     // stream order; mpv's audio track `index` points into this list.
     readonly property var audioInfo: library && fileId.length > 0 && library.revision >= 0

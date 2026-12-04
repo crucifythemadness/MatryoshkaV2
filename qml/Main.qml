@@ -36,6 +36,11 @@ ApplicationWindow {
         id: foldersModel
         pollSeconds: appConfig.revision >= 0 ? appConfig.sectionValue("scan", "pollSeconds") : 5
     }
+    // The display stays on while the integrated player plays (paused: it may
+    // sleep as usual). MPC-HC and the external mpv do this themselves.
+    DisplayKeepAwake {
+        active: playerView.active && !playerView.paused
+    }
     LibraryModel {
         id: libraryModel
         folders: foldersModel

@@ -71,8 +71,13 @@ public:
         // The FBO is drawn as a texture in GL orientation (origin bottom left),
         // which is what mpv renders without flipping (checked with testsrc2).
         int flipY = 0;
+        // Never wait inside mpv for the frame's display time: Qt swaps and
+        // paces the frames. Waiting here blocked the render thread, and with
+        // it the GUI thread, when the display was switched off (0.7.4).
+        int block = 0;
         mpv_render_param params[] = {{MPV_RENDER_PARAM_OPENGL_FBO, &target},
                                      {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+                                     {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block},
                                      {MPV_RENDER_PARAM_INVALID, nullptr}};
         m_handle->api->renderRender(m_ctx, params);
         // mpv changes GL state behind the scene graph's back.

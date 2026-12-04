@@ -32,6 +32,7 @@
 | – | 0.7.1 | **Audio & Video settings** (requested 2026-11-30): new Settings page for both mpv players; audio passthrough to the receiver (DTS, TrueHD, …) as the default, exclusive mode, device, speakers, delay, hardware decoding, scaling, deband, deinterlace; changed settings reach the next movie without a restart | **done** |
 | – | 0.7.2 | **More file formats** (requested 2026-11-30): MKV, MP4/M4V, M2TS/MTS, TS, WebM by default, AVI/MOV optional, chips in Settings › Scan; Blu-ray/DVD folders skipped; passthrough label no longer cut off | **done** |
 | – | 0.7.3 | **Passthrough details** (requested 2026-11-30): player bar shows format name (incl. Atmos / DTS:X), channels and bitrate going to the receiver; audio bitrates in kbps everywhere | **done** |
+| – | 0.7.4 | **Player hang after ~15 min** (reported 2026-12-02): the display stays on while the integrated player plays; render thread never waits inside mpv; mpv log in `logs/` | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)

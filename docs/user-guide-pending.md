@@ -260,3 +260,8 @@ User-visible changes collected per milestone. The user guide itself
 
 * During passthrough the player bar shows the full format, the channels and the bitrate of the audio track that is playing, e.g. **"DTS-HD Master Audio 5.1 · 2304 kbps → receiver"** or **"Dolby Digital Plus with Dolby Atmos 5.1 · 768 kbps → receiver"**. It changes with the audio track (Tab). If only "DTS" is switched on in Settings › Audio & Video, a DTS-HD track shows **"DTS core"**: the receiver gets the core, not the HD part.
 * Audio bitrates are shown in **kbps** everywhere (e.g. "640 kbps"); video bitrates stay in Mb/s.
+
+## 0.7.4 – Display stays on during a movie
+
+* While the integrated player plays, Windows (and Linux desktops) no longer switch the display off or start the screensaver. While paused, the usual power settings apply again. (Before, the display went dark after 15 minutes and the player could hang.)
+* Troubleshooting: the integrated player writes its log to `logs\mpv-embedded.log` in the data folder (`%LOCALAPPDATA%\MatryoshkaV2` on Windows, `~/.local/share/MatryoshkaV2` on Linux). It is replaced at each start of MatryoshkaV2.

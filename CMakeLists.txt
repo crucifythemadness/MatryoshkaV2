@@ -68,6 +68,7 @@ qt_add_qml_module(matryoshkav2
         src/app/playercontroller.h src/app/playercontroller.cpp src/app/playerresume.cpp
         src/app/mpvitem.h src/app/mpvitem_p.h src/app/mpvitem.cpp src/app/mpvitem_events.cpp
         src/app/playerwindow.h
+        src/app/displaykeepawake.h src/app/displaykeepawake.cpp
         src/app/tmdbcontroller.h src/app/tmdbcontroller.cpp
         src/app/backuprestorecontroller.h src/app/backuprestorecontroller.cpp
         src/app/wakecontroller.h src/app/wakecontroller.cpp
@@ -187,10 +188,13 @@ target_link_libraries(matryoshkav2 PRIVATE
     Qt6::Gui Qt6::OpenGL Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 
 if(WIN32)
-    target_sources(matryoshkav2 PRIVATE src/app/playerwindow_win.cpp)
+    target_sources(matryoshkav2 PRIVATE src/app/playerwindow_win.cpp src/app/displaykeepawake_win.cpp)
     target_compile_definitions(matryoshkav2 PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 else()
-    target_sources(matryoshkav2 PRIVATE src/app/playerwindow_other.cpp)
+    # D-Bus only for the screensaver inhibition while a movie plays.
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    target_sources(matryoshkav2 PRIVATE src/app/playerwindow_other.cpp src/app/displaykeepawake_other.cpp)
+    target_link_libraries(matryoshkav2 PRIVATE Qt6::DBus)
 endif()
 
 if(WIN32)
