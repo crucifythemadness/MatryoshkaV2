@@ -1,0 +1,136 @@
+# Windows release build: Qt 6.10.2 MinGW (same paths as on the dev PC, so the
+# CMake presets and scripts\deploy-windows.ps1 work unchanged), unit tests,
+# portable ZIP and Inno Setup installer.
+#
+# Code signing (SignPath Foundation, see README "Code signing policy") runs
+# only once the repository variable SIGNPATH_ORGANIZATION_ID is set; until then
+# the workflow builds unsigned packages. Signing happens in two stages:
+# MatryoshkaV2.exe before packaging (so the ZIP and the installer contain the
+# signed exe), then the installer itself. See docs/signing.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  QT_VERSION: 6.10.2
+  AQT_VERSION: 3.2.1
+  SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Qt
+        id: qt-cache
+        uses: actions/cache@v4
+        with:
+          path: C:\Qt
+          key: qt-${{ env.QT_VERSION }}-mingw1310-aqt${{ env.AQT_VERSION }}
+
+      - uses: actions/setup-python@v5
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt, MinGW, CMake and Ninja
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          python -m pip install "aqtinstall==$env:AQT_VERSION"
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_mingw -O C:\Qt
+          python -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O C:\Qt
+          python -m aqt install-tool windows desktop tools_cmake qt.tools.cmake -O C:\Qt
+          python -m aqt install-tool windows desktop tools_ninja qt.tools.ninja -O C:\Qt
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          & C:\Qt\Tools\CMake_64\bin\cmake.exe --preset windows-mingw
+          if ($LASTEXITCODE -ne 0) { throw "Configure failed" }
+          & C:\Qt\Tools\CMake_64\bin\cmake.exe --build --preset windows-mingw
+          if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+          & C:\Qt\Tools\CMake_64\bin\ctest.exe --preset windows-mingw
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+
+      # ── Stage 1: sign MatryoshkaV2.exe ─────────────────────────────────
+      - name: Upload exe for signing
+        id: upload-exe
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: exe-unsigned
+          path: build/windows-mingw/MatryoshkaV2.exe
+
+      - name: Sign exe
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.upload-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Use the signed exe
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item signed-exe\MatryoshkaV2.exe build\windows-mingw\MatryoshkaV2.exe -Force
+
+      # ── Packages ───────────────────────────────────────────────────────
+      - name: Package (ZIP + installer)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts\deploy-windows.ps1 -SkipBuild
+
+      # ── Stage 2: sign the installer ────────────────────────────────────
+      - name: Upload installer for signing
+        id: upload-setup
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-unsigned
+          path: dist/*-setup.exe
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Use the signed installer
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item signed-setup\*-setup.exe dist\ -Force
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: MatryoshkaV2-windows
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+            docs/user-guide/MatryoshkaV2-User-Guide.pdf
+          if-no-files-found: error

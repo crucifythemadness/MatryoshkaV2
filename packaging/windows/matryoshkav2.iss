@@ -67,6 +67,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{autoprograms}\MatryoshkaV2"; Filename: "{app}\MatryoshkaV2.exe"
+Name: "{autoprograms}\MatryoshkaV2 User Guide"; Filename: "{app}\MatryoshkaV2-User-Guide.pdf"
 Name: "{autodesktop}\MatryoshkaV2"; Filename: "{app}\MatryoshkaV2.exe"; Tasks: desktopicon
 ; No hotkey here: the Start menu entry has it, and two shortcuts with the same
 ; key would compete.

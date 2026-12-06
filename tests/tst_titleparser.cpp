@@ -85,6 +85,17 @@ void TestTitleParser::episode_data()
                                               << "Show" << 2020 << 3 << 0 << 0 << "Making of";
     QTest::newRow("resolution in title") << "" << "X" << "Show.S01E02.1920x1080.x264.mkv"
                                          << "Show" << 0 << 1 << 2 << 0 << "";
+    // Release folder per episode with an obfuscated file name inside (1.0.0).
+    QTest::newRow("release folder") << "ZeroZeroZero (2019)"
+                                    << "ZeroZeroZero.S01E01.Der.Deal.GERMAN.DL.1080p.BluRay.x264-PL3X"
+                                    << "pl3x-zerozerozero.s01e01-1080p.mkv"
+                                    << "ZeroZeroZero" << 2019 << 1 << 1 << 0 << "Der Deal";
+    QTest::newRow("release folder, plain parent") << "Series"
+                                                  << "Show.Name.S02E03.Title.720p.WEB-GRP"
+                                                  << "grp-sn.s02e03.mkv"
+                                                  << "Show Name" << 0 << 2 << 3 << 0 << "Title";
+    QTest::newRow("other episode in folder") << "" << "Show.S01E01.720p" << "Show.S01E02.mkv"
+                                             << "Show" << 0 << 1 << 2 << 0 << "";
 }
 
 void TestTitleParser::episode()

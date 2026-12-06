@@ -227,13 +227,34 @@ std::optional<ParsedEpisode> parseEpisode(const QString &grandParentFolder, cons
         episodeInSeasonFolder(base, &p);
     }
 
-    // Show name: the folder above "Season 01", a "Show (Year)" folder, the file
-    // name before the marker, or else the parent folder ("Show/S01E02.mkv").
+    // A release folder per episode ("Show.S01E02.Title.1080p-GRP") often holds a
+    // file with a scene name ("grp-show.s01e02-1080p.mkv"); the folder's name
+    // is the readable one, so it wins over the file name.
+    std::optional<Marker> folderMarker;
+    if (marker && folderSeason < 0) {
+        folderMarker = findMarker(folderName);
+        if (folderMarker && (folderMarker->season != p.season || folderMarker->episode != p.episode))
+            folderMarker.reset();
+    }
+    if (folderMarker) {
+        const QString folderTitle = titleFrom(folderName.mid(folderMarker->end));
+        if (!folderTitle.isEmpty())
+            p.episodeTitle = folderTitle;
+    }
+
+    // Show name: the folder above "Season 01" or above an episode's release
+    // folder, a "Show (Year)" folder, the release folder or the file name
+    // before the marker, or else the parent folder ("Show/S01E02.mkv").
     QStringList candidates;
     if (folderSeason >= 0)
         candidates << grandParentFolder;
     else if (!fromFolder(folderName).title.isEmpty())
         candidates << folderName;
+    if (folderMarker) {
+        if (!fromFolder(grandParentFolder).title.isEmpty())
+            candidates << grandParentFolder;
+        candidates << folderName.left(folderMarker->start);
+    }
     if (marker)
         candidates << base.left(marker->start);
     if (folderSeason < 0)

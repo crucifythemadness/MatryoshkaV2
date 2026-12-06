@@ -7,7 +7,8 @@
 
 namespace {
 // 1: movies only. 2: episodes (mediaType "episode" + show/season/episode fields).
-constexpr int kFormatVersion = 2;
+// 3: same fields; loading 2 re-parses titles once (episodes in release folders).
+constexpr int kFormatVersion = 3;
 }
 
 JsonLibraryStore::JsonLibraryStore(const QString &filePath)
@@ -19,15 +20,21 @@ QList<MediaFile> JsonLibraryStore::load()
 {
     const QJsonObject root = JsonFile::readObject(m_filePath);
     const QJsonArray files = root.value(QStringLiteral("files")).toArray();
-    const bool migrate = !files.isEmpty() && root.value(QStringLiteral("version")).toInt(1) < 2;
+    const int version = root.value(QStringLiteral("version")).toInt(1);
+    const bool migrate = !files.isEmpty() && version < kFormatVersion;
     QList<MediaFile> result;
     result.reserve(files.size());
     for (const QJsonValue &v : files) {
         MediaFile f = MediaFile::fromJson(v.toObject());
         if (f.id.isEmpty() || f.volumeId.isEmpty())
             continue;
-        if (migrate)
+        // The scanner never re-parses unchanged files, so a parser improvement
+        // reaches them here, once per format version. applyTo keeps a kind
+        // forced by the user.
+        if (version < 2)
             migrateFromV1(f);
+        else if (migrate)
+            TitleParser::applyTo(f);
         result.append(std::move(f));
     }
     m_migrated = migrate;

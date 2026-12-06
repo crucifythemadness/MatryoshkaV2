@@ -25,6 +25,7 @@ private slots:
     void movieOmitsEpisodeKeys();
     void migratesVersion1();
     void currentVersionIsNotMigrated();
+    void version2IsReparsed();
 };
 
 void TestLibraryStore::episodeRoundTrip()
@@ -108,11 +109,33 @@ void TestLibraryStore::currentVersionIsNotMigrated()
     QTemporaryDir dir;
     JsonLibraryStore store(dir.filePath("library.json"));
     MediaFile odd = file("x", "Series/Show/Season 01/S01E01.mkv");
-    odd.title = "Kept";                      // not re-parsed once stored as version 2
+    odd.title = "Kept";                      // not re-parsed once stored in the current format
     QVERIFY(store.save({odd}));
     const QList<MediaFile> loaded = store.load();
     QVERIFY(!store.migratedOnLastLoad());
     QCOMPARE(loaded.first().title, QString("Kept"));
+}
+
+// 1.0.0: the parser learnt per-episode release folders; version 2 libraries
+// are re-parsed once, keeping the user's state.
+void TestLibraryStore::version2IsReparsed()
+{
+    QTemporaryDir dir;
+    MediaFile e = file("z", "HD Series/ZeroZeroZero (2019)/ZeroZeroZero.S01E01.Der.Deal.GERMAN.DL.1080p.BluRay.x264-PL3X"
+                            "/pl3x-zerozerozero.s01e01-1080p.mkv");
+    e.mediaType = "episode";
+    e.showTitle = e.title = "pl3x-zerozerozero";   // how 0.7 parsed it
+    e.season = e.episode = 1;
+    e.playCount = 1;
+    QVERIFY(JsonFile::writeObject(dir.filePath("library.json"), {{"version", 2}, {"files", QJsonArray{e.toJson()}}}));
+
+    JsonLibraryStore store(dir.filePath("library.json"));
+    const QList<MediaFile> loaded = store.load();
+    QVERIFY(store.migratedOnLastLoad());
+    QCOMPARE(loaded.first().showTitle, QString("ZeroZeroZero"));
+    QCOMPARE(loaded.first().showYear, 2019);
+    QCOMPARE(loaded.first().episodeTitle, QString("Der Deal"));
+    QCOMPARE(loaded.first().playCount, 1);
 }
 
 QTEST_GUILESS_MAIN(TestLibraryStore)

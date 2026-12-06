@@ -7,7 +7,7 @@ A video library and media center (C++20, Qt 6.10, QML) for Windows 10/11 and Lin
 
 ## Rules
 * Keep `MatryoshkaV2-SAD.md` updated with every change. Bump its change log per milestone.
-* Log user-visible changes in `docs/user-guide-pending.md`. The user guide with screenshots is written once before 1.0.0.
+* User-visible changes go into the user guide `docs/user-guide/MatryoshkaV2-User-Guide.md` (new screenshots where the UI changes, taken from a scratch data folder). Rebuild its PDF with `scripts\build-user-guide.ps1`.
 * Functions mostly ≤ 60 lines. Match the surrounding style. Comments explain *why*.
 * File names are lower case (C++), except QML types, which are PascalCase. This keeps Linux builds working.
 * All colors, fonts and spacing come from `qml/Theme.qml`. Never hard-code them in views. Font sizes go through `Theme.fs()` so the font slider works.
@@ -65,7 +65,7 @@ build/iconbake/matryoshka-iconbake resources/icons/matryoshka.svg resources/app.
 * `docker/`: `Dockerfile.linux` (Ubuntu 24.04 + Qt 6.10.2 via aqtinstall), `bundle-linux.sh`, `verify-linux-package.sh`. `packaging/`: READMEs, license notices, Linux launcher + menu-entry script, `windows/matryoshkav2.iss` (Inno Setup; never change its AppId).
 * `qml/`: views. `qml/components/`: themed controls.
 * `resources/`: fonts (OFL), icons (white line SVGs tinted via `SvgIcon`), logos, `app.ico`, `app.rc.in`.
-* `tests/`: Qt Test (`tst_*.cpp`). `tools/iconbake/`: icon renderer. `docs/`: roadmap, pending guide notes.
+* `tests/`: Qt Test (`tst_*.cpp`). `tools/iconbake/`: icon renderer. `docs/`: roadmap, `signing.md` (SignPath steps), `user-guide/` (guide, images, PDF). `.github/workflows/release.yml`: Windows release build on GitHub Actions (SignPath signing once configured).
 
 ## Data
 `%LOCALAPPDATA%\MatryoshkaV2\` (Windows) or `~/.local/share/MatryoshkaV2/` (Linux), containing `config.json`, `volumes.json` and `library.json` (plus `covers/` and `tmdb/` from M4). Dates in `library.json` keep milliseconds; the scanner's "unchanged" check depends on it.

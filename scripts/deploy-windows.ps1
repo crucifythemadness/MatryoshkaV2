@@ -49,6 +49,8 @@ Copy-Item "$root\third_party\mpv\windows\libmpv-2.dll" $deploy
 (Get-Content "$root\packaging\README-windows.txt" -Raw).Replace("@VERSION@", $version) |
     Set-Content -Encoding utf8 "$deploy\README.txt"
 Copy-Item "$root\LICENSE" "$deploy\LICENSE.txt"
+# Built by scripts\build-user-guide.ps1 and kept in git.
+Copy-Item "$root\docs\user-guide\MatryoshkaV2-User-Guide.pdf" $deploy
 New-Item -ItemType Directory "$deploy\LICENSES" | Out-Null
 Copy-Item "$root\packaging\LICENSES\*" "$deploy\LICENSES"
 Copy-Item "$root\resources\fonts\OFL-*.txt" "$deploy\LICENSES"

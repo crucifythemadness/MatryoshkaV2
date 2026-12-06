@@ -46,6 +46,7 @@ RUN cmake --install build/linux --prefix /out
 
 COPY packaging ./packaging
 COPY LICENSE ./
+COPY docs/user-guide/MatryoshkaV2-User-Guide.pdf ./docs/user-guide/
 COPY docker/bundle-linux.sh ./docker/bundle-linux.sh
 RUN sed -i 's/\r$//' docker/bundle-linux.sh \
  && bash docker/bundle-linux.sh /out /src /deploy

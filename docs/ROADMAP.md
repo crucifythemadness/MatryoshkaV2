@@ -35,9 +35,10 @@
 | – | 0.7.4 | **Player hang after ~15 min** (reported 2026-12-02): the display stays on while the integrated player plays; render thread never waits inside mpv; mpv log in `logs/` | **done** |
 | – | 0.7.5 | **Display off while idle** (reported 2026-12-04): mpv is released after every movie; while the display is off MatryoshkaV2 waits minimized and comes back with the display; app log `logs/matryoshka.log` | **done** |
 | – | 0.7.6 | **Scan all with the remote** (requested 2026-12-06): in the Library, Tab (Yellow) moves between the list and "Scan all"; OK scans, the arrows keep browsing the details | **done** |
-| – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
+| – | 1.0.0 | **First public release:** user guide with screenshots (Markdown + PDF, in every package), README with the SignPath code signing policy, release workflow on GitHub Actions; episodes in per-episode release folders get the right show name | **ready** (waiting for the release) |
 
 ## After 1.0.0 (agreed, not scheduled)
 ### Other ideas
+* Signed Windows builds through SignPath Foundation (apply after the repository is public; then version 1.0.1, see `docs/signing.md`).
 * Blu-ray/DVD folders (`BDMV`, `VIDEO_TS`) and ISO images as one entry each, playing the main title (skipped by the scanner since 0.7.2).
 * SQLite library store behind the `ILibraryStore` interface if the JSON library grows too large.

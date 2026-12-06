@@ -1,8 +1,10 @@
 MatryoshkaV2 @VERSION@ for Linux (x86_64)
 ==========================================
 
-MatryoshkaV2 scans your folders for MKV movies, keeps a searchable library
+MatryoshkaV2 scans your folders for movies and TV series, keeps a searchable library
 (also of drives that are offline) and works as a media center on the sofa.
+
+The user guide is MatryoshkaV2-User-Guide.pdf in this folder.
 
 REQUIREMENTS
   64-bit Linux with glibc 2.39 or newer and a graphical desktop (X11 or
@@ -11,6 +13,8 @@ REQUIREMENTS
 
   To play movies, install mpv:  sudo apt install mpv  (or your distribution's
   package). MatryoshkaV2 finds it automatically; see Settings > Player.
+  Or choose Settings > Player > "mpv integrated" to play inside MatryoshkaV2
+  (libmpv is bundled).
 
 START
   tar xzf matryoshkav2-@VERSION@-linux-x86_64.tar.gz
@@ -41,6 +45,7 @@ TROUBLESHOOTING
 
 LICENSES
   MatryoshkaV2 is free software under the GNU General Public License v3.0,
-  see LICENSE.txt. It uses Qt (LGPL v3), MediaInfoLib (BSD-2), miniz (MIT)
-  and the Inter, Manrope and JetBrains Mono fonts (OFL), see LICENSES/.
+  see LICENSE.txt. It uses Qt (LGPL v3), MediaInfoLib (BSD-2), libmpv with
+  FFmpeg (GPL v2+), miniz (MIT) and the Inter, Manrope and JetBrains Mono
+  fonts (OFL), see LICENSES/.
   This product uses the TMDB API but is not endorsed or certified by TMDB.

@@ -1,8 +1,10 @@
 MatryoshkaV2 @VERSION@ for Windows 10/11 (64-bit)
 =================================================
 
-MatryoshkaV2 scans your folders for MKV movies, keeps a searchable library
+MatryoshkaV2 scans your folders for movies and TV series, keeps a searchable library
 (also of drives that are offline) and works as a media center on the sofa.
+
+The user guide is MatryoshkaV2-User-Guide.pdf in this folder.
 
 START
   Installer: run MatryoshkaV2-@VERSION@-setup.exe and start MatryoshkaV2 from
@@ -11,8 +13,9 @@ START
   Portable ZIP: unzip anywhere and double-click MatryoshkaV2.exe. Keep all
   files of this folder together (the DLLs and sub-folders are required).
 
-  To play movies, install MPC-HC (https://github.com/clsid2/mpc-hc/releases).
-  MatryoshkaV2 finds it automatically; see Settings > Player.
+  To play movies, install MPC-HC (https://github.com/clsid2/mpc-hc/releases),
+  which MatryoshkaV2 finds automatically, or choose Settings > Player >
+  "mpv integrated" to play inside MatryoshkaV2 (included, nothing to install).
   MediaInfo is included.
 
 WHERE IS MY DATA?
@@ -29,6 +32,7 @@ WHERE IS MY DATA?
 
 LICENSES
   MatryoshkaV2 is free software under the GNU General Public License v3.0,
-  see LICENSE.txt. It uses Qt (LGPL v3), MediaInfoLib (BSD-2), miniz (MIT)
-  and the Inter, Manrope and JetBrains Mono fonts (OFL), see LICENSES\.
+  see LICENSE.txt. It uses Qt (LGPL v3), MediaInfoLib (BSD-2), libmpv with
+  FFmpeg (GPL v2+), miniz (MIT) and the Inter, Manrope and JetBrains Mono
+  fonts (OFL), see LICENSES\.
   This product uses the TMDB API but is not endorsed or certified by TMDB.

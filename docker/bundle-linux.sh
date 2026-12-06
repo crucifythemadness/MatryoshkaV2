@@ -73,6 +73,7 @@ add_extras() {
     install -m 755 "$p/linux/install-desktop-entry.sh" "$DEST/install-desktop-entry.sh"
     cp "$SRC/resources/icons/matryoshka.png" "$DEST/share/matryoshkav2.png"
     sed "s/@VERSION@/$VERSION/g" "$p/README-linux.txt" > "$DEST/README.txt"
+    cp "$SRC/docs/user-guide/MatryoshkaV2-User-Guide.pdf" "$DEST/"
     cp "$p"/LICENSES/* "$DEST/LICENSES/"
     cp "$SRC"/resources/fonts/OFL-*.txt "$DEST/LICENSES/"
     cp "$SRC/third_party/mediainfo/LICENSE.html" "$DEST/LICENSES/MediaInfo-LICENSE.html"

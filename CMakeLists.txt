@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(MatryoshkaV2
-    VERSION 0.5.0
+    VERSION 1.0.0
     DESCRIPTION "Video library and media center for MKV collections"
     LANGUAGES CXX)
 
