@@ -69,6 +69,7 @@ qt_add_qml_module(matryoshkav2
         src/app/mpvitem.h src/app/mpvitem_p.h src/app/mpvitem.cpp src/app/mpvitem_events.cpp
         src/app/playerwindow.h
         src/app/displaykeepawake.h src/app/displaykeepawake.cpp
+        src/app/applog.h src/app/applog.cpp
         src/app/tmdbcontroller.h src/app/tmdbcontroller.cpp
         src/app/backuprestorecontroller.h src/app/backuprestorecontroller.cpp
         src/app/wakecontroller.h src/app/wakecontroller.cpp

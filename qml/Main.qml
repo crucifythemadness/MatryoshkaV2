@@ -38,8 +38,36 @@ ApplicationWindow {
     }
     // The display stays on while the integrated player plays (paused: it may
     // sleep as usual). MPC-HC and the external mpv do this themselves.
+    // While the display is off, MatryoshkaV2 waits minimized: nothing is drawn
+    // while the HDMI link through the receiver drops (see displaykeepawake.h).
     DisplayKeepAwake {
+        window: root
         active: playerView.active && !playerView.paused
+        onDisplayOnChanged: displayOn ? root.restoreAfterDisplayOff() : root.minimizeForDisplayOff()
+    }
+    property bool minimizedForDisplay: false
+    // Brought back by hand (taskbar) before the display reported "on".
+    onVisibilityChanged: {
+        if (root.visibility !== Window.Minimized && root.visibility !== Window.Hidden)
+            minimizedForDisplay = false
+    }
+
+    // Only when MatryoshkaV2 is in front: behind a paused MPC-HC it stays put,
+    // and waking the display must not pull it over the player.
+    function minimizeForDisplayOff() {
+        if (!root.active || root.visibility === Window.Minimized || root.visibility === Window.Hidden)
+            return
+        minimizedForDisplay = true
+        console.info("window: minimized while the display is off")
+        WindowHelper.minimizeWithoutActivation(root)
+    }
+
+    function restoreAfterDisplayOff() {
+        if (!minimizedForDisplay)
+            return
+        minimizedForDisplay = false
+        console.info("window: restored, the display is on")
+        restoreWindow()
     }
     LibraryModel {
         id: libraryModel
@@ -166,9 +194,16 @@ ApplicationWindow {
 
     function restoreAfterPlayback() {
         minimizedForPlayback = false
+        restoreWindow()
+    }
+
+    // Back from minimized, in the full-screen / windowed state it had (the
+    // screen may have changed meanwhile).
+    function restoreWindow() {
         WindowHelper.restoreToForeground(root)
         if (pseudoFullscreen)
-            enterFullscreen(fullscreenScreen)
+            enterFullscreen(WindowHelper.hasScreen(fullscreenScreen) ? fullscreenScreen
+                                                                     : WindowHelper.primaryScreenName())
         else
             root.visibility = Window.Windowed
         root.raise()
@@ -297,7 +332,9 @@ ApplicationWindow {
     Connections {
         target: WindowHelper
         function onScreensChanged() {
-            if (root.pseudoFullscreen)
+            // Minimized while the display is off: the screen comes and goes
+            // with the HDMI link; restoreWindow() places the window afterwards.
+            if (root.pseudoFullscreen && !root.minimizedForDisplay)
                 root.enterFullscreen(WindowHelper.hasScreen(root.fullscreenScreen)
                                      ? root.fullscreenScreen : WindowHelper.primaryScreenName())
         }

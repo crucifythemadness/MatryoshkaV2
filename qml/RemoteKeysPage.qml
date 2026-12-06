@@ -27,7 +27,7 @@ ColumnLayout {
         { button: qsTr("Red"), keys: ["Ctrl+1"], app: qsTr("Library mode"), player: "–" },
         { button: qsTr("Green"), keys: ["Ctrl+2"], app: qsTr("Media Center"), player: "–" },
         { button: qsTr("Yellow"), keys: ["Tab"],
-          app: qsTr("Next area: posters → header → A–Z strip; in a show: episodes ↔ seasons (Left/Right choose the season)"), player: qsTr("mpv integrated: next audio track") },
+          app: qsTr("Next area: posters → header → A–Z strip; in a show: episodes ↔ seasons (Left/Right choose the season); Library: list ↔ Scan all (OK scans)"), player: qsTr("mpv integrated: next audio track") },
         { button: qsTr("Blue"), keys: ["F3"],
           app: qsTr("Next sort order (A–Z, Newest, Year, Last played)"), player: qsTr("mpv integrated: next subtitles") },
         { button: qsTr("A spare button"), keys: ["W"],

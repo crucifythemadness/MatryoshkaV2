@@ -8,6 +8,8 @@ Button {
 
     property string variant: "secondary"
     property string iconName
+    // Ring of the remote focus (the Library's "Scan all" reached with Tab).
+    property bool keyFocus: false
 
     readonly property color fillColor: variant === "primary" ? Theme.primaryContainer
                                      : variant === "secondary" ? Theme.surfaceContainerHighest
@@ -28,6 +30,8 @@ Button {
         radius: Theme.radiusMd
         color: root.fillColor
         opacity: root.enabled ? 1 : 0.4
+        border.color: Theme.focusRing
+        border.width: root.keyFocus ? Theme.focusRingWidthSm : 0
         Rectangle {
             anchors.fill: parent
             radius: parent.radius

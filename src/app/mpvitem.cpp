@@ -22,6 +22,7 @@ MpvHandle::~MpvHandle()
 {
     api->setWakeupCallback(mpv, nullptr, nullptr);
     api->terminateDestroy(mpv);
+    qInfo("mpv: destroyed");
     // The last owner may be the render thread; the notifier lives on the GUI
     // thread, and pending queued calls to it are dropped when it is deleted.
     notifier->deleteLater();
@@ -53,6 +54,7 @@ public:
         // which the shared handle guarantees.
         if (m_ctx)
             m_handle->api->renderFree(m_ctx);
+        qInfo("mpv: render context freed");
     }
 
     QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
@@ -113,21 +115,33 @@ void onWakeup(void *ctx)
 
 } // namespace
 
+// ── MpvSurface ───────────────────────────────────────────────────────────
+
+MpvSurface::MpvSurface(std::shared_ptr<MpvHandle> handle, QQuickItem *parent)
+    : QQuickFramebufferObject(parent)
+    , m_handle(std::move(handle))
+{
+}
+
+QQuickFramebufferObject::Renderer *MpvSurface::createRenderer() const
+{
+    return new MpvRenderer(m_handle);
+}
+
 // ── MpvItem ──────────────────────────────────────────────────────────────
 
 MpvItem::MpvItem(QQuickItem *parent)
-    : QQuickFramebufferObject(parent)
+    : QQuickItem(parent)
 {
-    // QQuickFramebufferObject dereferences the renderer it creates; there is
-    // none before mpv is running, so nothing is drawn until then.
-    setFlag(ItemHasContents, false);
 }
 
 MpvItem::~MpvItem() = default;
 
-QQuickFramebufferObject::Renderer *MpvItem::createRenderer() const
+void MpvItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
-    return m_handle ? new MpvRenderer(m_handle) : nullptr;
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (m_surface)
+        m_surface->setSize(newGeometry.size());
 }
 
 bool MpvItem::ensureStarted()
@@ -144,6 +158,7 @@ bool MpvItem::ensureStarted()
     api->setOptionString(mpv, "vo", "libmpv");
     m_applied.clear();
     applyOptions(*handle);
+    applyCarriedVolume(*handle);
     if (api->initialize(mpv) < 0) {
         emit errorOccurred(tr("mpv could not be started."));
         return false;   // the handle's destructor cleans up
@@ -157,7 +172,9 @@ bool MpvItem::ensureStarted()
     api->observeProperty(mpv, PropMute, "mute", MPV_FORMAT_FLAG);
     api->observeProperty(mpv, PropAudioOutFormat, "audio-out-params/format", MPV_FORMAT_STRING);
     connect(handle->notifier, &MpvNotifier::eventsPending, this, &MpvItem::drainEvents);
-    connect(handle->notifier, &MpvNotifier::frameReady, this, &MpvItem::update);
+    auto *surface = new MpvSurface(handle, this);   // its first frame creates the render context
+    surface->setSize(size());
+    connect(handle->notifier, &MpvNotifier::frameReady, surface, &QQuickItem::update);
     connect(handle->notifier, &MpvNotifier::renderReady, this, [this]() {
         m_renderReady = true;
         if (!m_pendingFile.isEmpty())
@@ -165,9 +182,40 @@ bool MpvItem::ensureStarted()
     });
     api->setWakeupCallback(mpv, onWakeup, handle->notifier);
     m_handle = std::move(handle);
-    setFlag(ItemHasContents, true);
-    update();   // creates the renderer
+    m_surface = surface;
+    qInfo("mpv: started");
     return true;
+}
+
+void MpvItem::applyCarriedVolume(const MpvHandle &h)
+{
+    if (m_carriedVolume < 0)
+        return;
+    // Settings › Audio & Video changed the volume since: the new value wins.
+    if (m_applied.value(QStringLiteral("volume")) == m_carriedApplied.value(QStringLiteral("volume")))
+        h.api->setOptionString(h.mpv, "volume", QByteArray::number(m_carriedVolume).constData());
+    h.api->setOptionString(h.mpv, "mute", m_carriedMute ? "yes" : "no");
+}
+
+void MpvItem::releaseMpv()
+{
+    if (!m_handle)
+        return;
+    m_carriedApplied = m_applied;
+    m_carriedVolume = m_volume;
+    m_carriedMute = m_muted;
+    disconnect(m_handle->notifier, nullptr, this, nullptr);
+    m_handle.reset();
+    m_renderReady = false;
+    // The scene graph drops the surface's node and renderer at its next sync,
+    // which frees the render context (render thread, GL current) and, as the
+    // last owner of the handle, mpv itself.
+    delete m_surface;
+    setPassthroughFormat(QString());
+    m_audioTracks.clear();
+    m_subtitleTracks.clear();
+    emit tracksChanged();
+    qInfo("mpv: released");
 }
 
 void MpvItem::command(const QStringList &args)
@@ -242,8 +290,8 @@ bool MpvItem::load(const QString &filePath, double startMs)
     // renderer creates on its first frame; until then the file waits.
     if (m_renderReady)
         startPendingLoad();
-    else
-        update();
+    else if (m_surface)
+        m_surface->update();
     return true;
 }
 
@@ -303,4 +351,5 @@ void MpvItem::stop()
         m_finishedSent = true;
         emit finished(m_positionMs, m_durationMs, m_ended);
     }
+    releaseMpv();
 }

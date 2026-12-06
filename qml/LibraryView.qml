@@ -43,11 +43,18 @@ Item {
 
     // After switching over from the Media Center (remote: Red = Ctrl+1) the keys
     // go to the visible list, so the arrows move the selection and the details
-    // pane follows. Nothing else in the Library takes part in key navigation.
+    // pane follows. Besides the list only "Scan all" takes part (focusScanAll).
     function focusList() {
         if (viewMode === "grid") libraryGrid.forceActiveFocus()
         else if (viewMode === "cards") libraryCards.forceActiveFocus()
         else libraryTable.focusList()
+    }
+
+    // Tab (remote: Yellow) from the list reaches "Scan all"; OK scans, Tab
+    // or Back returns. While a scan runs the keys stay on the list.
+    function focusScanAll() {
+        if (!scanner.scanning)
+            toolbar.scanButton.forceActiveFocus()
     }
 
     // The details must always belong to a listed movie: when a search or filter
@@ -110,6 +117,7 @@ Item {
                 library: root.library
                 scanner: root.scanner
                 appConfig: root.appConfig
+                onLeaveRequested: root.focusList()
             }
             ScanProgressBar {
                 Layout.fillWidth: true
@@ -126,6 +134,8 @@ Item {
 
                 LibraryGrid {
                     id: libraryGrid
+                    Keys.onTabPressed: root.focusScanAll()
+                    Keys.onBacktabPressed: root.focusScanAll()
                     anchors.fill: parent
                     anchors.margins: Theme.sp2
                     visible: root.library.totalCount > 0 && root.viewMode === "grid"
@@ -137,6 +147,8 @@ Item {
 
                 LibraryCardList {
                     id: libraryCards
+                    Keys.onTabPressed: root.focusScanAll()
+                    Keys.onBacktabPressed: root.focusScanAll()
                     anchors.fill: parent
                     anchors.margins: Theme.sp2
                     visible: root.library.totalCount > 0 && root.viewMode === "cards"
@@ -148,6 +160,8 @@ Item {
 
                 LibraryTable {
                     id: libraryTable
+                    Keys.onTabPressed: root.focusScanAll()
+                    Keys.onBacktabPressed: root.focusScanAll()
                     anchors.fill: parent
                     visible: root.library.totalCount > 0 && root.viewMode !== "grid" && root.viewMode !== "cards"
                     proxy: root.proxy

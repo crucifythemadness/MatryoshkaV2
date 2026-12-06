@@ -50,7 +50,8 @@ void MpvItem::drainEvents()
 {
     if (!m_handle)
         return;
-    for (;;) {
+    // A handler may stop playback, which releases mpv (stop()).
+    while (m_handle) {
         const mpv_event *ev = m_handle->api->waitEvent(m_handle->mpv, 0);
         if (ev->event_id == MPV_EVENT_NONE)
             break;

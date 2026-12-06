@@ -1,7 +1,8 @@
 #pragma once
 
 #include <QHash>
-#include <QQuickFramebufferObject>
+#include <QPointer>
+#include <QQuickItem>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -10,7 +11,7 @@
 struct MpvHandle;
 
 // The integrated player's video surface (QML type MpvItem). libmpv decodes
-// and renders into this item's OpenGL framebuffer through its render API;
+// and renders into an OpenGL framebuffer (MpvSurface, a child item) through its render API;
 // PlayerView.qml draws the controls on top. Needs the OpenGL scene graph,
 // which main.cpp selects when "mpv integrated" is the configured player.
 //
@@ -18,7 +19,12 @@ struct MpvHandle;
 // render thread. Both share one MpvHandle, so mpv is destroyed only after the
 // render context is gone. mpv's callbacks arrive on its own threads and are
 // queued to the GUI thread (MpvNotifier).
-class MpvItem : public QQuickFramebufferObject
+//
+// mpv runs only while a movie plays: stop() releases it (render context,
+// hardware decoder, audio output), and the next load() starts a new one. An
+// idle mpv kept GPU resources and an OpenGL context busy while the display
+// went off, and the Media Center PC froze (0.7.5).
+class MpvItem : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
@@ -40,8 +46,6 @@ class MpvItem : public QQuickFramebufferObject
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
     ~MpvItem() override;
-
-    Renderer *createRenderer() const override;
 
     bool active() const { return m_active; }
     double position() const { return m_positionMs; }
@@ -68,7 +72,8 @@ public:
     // Ends playback and emits finished() with the position it stopped at.
     Q_INVOKABLE void stop();
 
-    std::shared_ptr<MpvHandle> handle() const { return m_handle; }
+protected:
+    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
 
 signals:
     void optionsChanged();
@@ -86,6 +91,9 @@ signals:
 
 private:
     bool ensureStarted();
+    void releaseMpv();
+    // Volume / mute picked with the keys carry over to the next mpv.
+    void applyCarriedVolume(const MpvHandle &handle);
     // Sets the entries of m_options that differ from m_applied; true if an
     // audio-* option changed.
     bool applyOptions(const MpvHandle &handle);
@@ -101,10 +109,15 @@ private:
 
     QVariantList m_options;
     QHash<QString, QString> m_applied;   // options as last set on the running mpv
+    // Of the last mpv: its applied options, volume and mute (releaseMpv()).
+    QHash<QString, QString> m_carriedApplied;
+    int m_carriedVolume = -1;            // -1 = nothing to carry over
+    bool m_carriedMute = false;
     bool m_renderReady = false;
     QString m_pendingFile;          // waits for the render context
     double m_pendingStartMs = 0;
     std::shared_ptr<MpvHandle> m_handle;
+    QPointer<QQuickItem> m_surface;      // MpvSurface while mpv runs
     bool m_active = false;
     bool m_finishedSent = false;
     double m_positionMs = 0;

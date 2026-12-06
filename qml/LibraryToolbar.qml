@@ -11,6 +11,10 @@ Rectangle {
     property ScanController scanner
     property AppConfig appConfig
     property alias searchField: searchField
+    property alias scanButton: scanButton
+
+    // The keys go back to the library list (see "Scan all").
+    signal leaveRequested()
 
     function toggle(list, value, on) {
         const copy = list.filter(v => v !== value)
@@ -110,12 +114,33 @@ Rectangle {
                 }
             }
 
+            // Reached with Tab from the list (remote: Yellow); a click or Qt's
+            // own tab chain never leaves the focus here. OK scans, and the
+            // keys always go back to the list (the button is disabled while
+            // scanning and would lose the focus).
             ThemedButton {
+                id: scanButton
                 variant: "primary"
                 iconName: "refresh"
                 text: root.scanner.scanning ? qsTr("Scanning…") : qsTr("Scan all")
                 enabled: !root.scanner.scanning
+                focusPolicy: Qt.NoFocus
+                keyFocus: activeFocus
                 onClicked: root.scanner.scanAll()
+                Keys.onPressed: (event) => {
+                    switch (event.key) {
+                    case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Select: case Qt.Key_Space:
+                        root.scanner.scanAll()
+                        root.leaveRequested()
+                        break
+                    case Qt.Key_Tab: case Qt.Key_Backtab: case Qt.Key_Down:
+                    case Qt.Key_Escape: case Qt.Key_Backspace: case Qt.Key_Back:
+                        root.leaveRequested()
+                        break
+                    default: return
+                    }
+                    event.accepted = true
+                }
             }
         }
 

@@ -21,3 +21,8 @@ void DisplayKeepAwake::apply(bool on)
         m_cookie = 0;
     }
 }
+
+// No display-state notification here: displayOn stays true.
+void DisplayKeepAwake::registerDisplayNotification() {}
+void DisplayKeepAwake::unregisterDisplayNotification() {}
+bool DisplayKeepAwake::nativeEventFilter(const QByteArray &, void *, qintptr *) { return false; }

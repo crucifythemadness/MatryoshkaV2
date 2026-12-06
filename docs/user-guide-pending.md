@@ -265,3 +265,15 @@ User-visible changes collected per milestone. The user guide itself
 
 * While the integrated player plays, Windows (and Linux desktops) no longer switch the display off or start the screensaver. While paused, the usual power settings apply again. (Before, the display went dark after 15 minutes and the player could hang.)
 * Troubleshooting: the integrated player writes its log to `logs\mpv-embedded.log` in the data folder (`%LOCALAPPDATA%\MatryoshkaV2` on Windows, `~/.local/share/MatryoshkaV2` on Linux). It is replaced at each start of MatryoshkaV2.
+
+## 0.7.5 – Display off while MatryoshkaV2 is idle
+
+* When Windows switches the display off while no movie plays (Library, Media Center, or a paused movie), MatryoshkaV2 minimizes itself and comes back, as it was, when the display turns on again. If another program (e.g. a paused MPC-HC) is in front, MatryoshkaV2 stays where it is.
+* The integrated player frees mpv after every movie; the next movie starts a fresh one. A volume set with the keys or the slider is kept for the next movie.
+* Troubleshooting: MatryoshkaV2 writes `logs\matryoshka.log` next to `logs\mpv-embedded.log` (start, display on/off, screens, player start/stop, warnings). The log of the previous start is kept as `matryoshka.log.old`.
+
+## 0.7.6 – "Scan all" with the remote
+
+* In the Library (remote: Red), Tab (remote: Yellow) moves from the movie list to the **Scan all** button, which then shows a white ring. OK starts the scan and the keys go back to the list; Tab, Down or Back return without scanning.
+* Up/Down (and the arrows in the poster grid) keep browsing the list, and the details pane shows the selected movie. This works in all three views (table, poster grid, card list).
+* While a scan is running, Tab stays on the list.

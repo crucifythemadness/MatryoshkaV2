@@ -4,6 +4,9 @@
 #include "libmpv.h"
 
 #include <QObject>
+#include <QQuickFramebufferObject>
+
+#include <memory>
 
 // Receives mpv's callbacks (any thread) as queued signals on the GUI thread.
 class MpvNotifier : public QObject
@@ -28,6 +31,21 @@ struct MpvHandle
     ~MpvHandle();
     MpvHandle(const MpvHandle &) = delete;
     MpvHandle &operator=(const MpvHandle &) = delete;
+};
+
+// The video picture of one mpv instance: a child of MpvItem that lives as
+// long as the movie. Deleting it is Qt's normal way to drop the scene graph
+// node and its renderer (switching ItemHasContents off and on again crashed
+// in updatePaintNode on the second movie).
+class MpvSurface : public QQuickFramebufferObject
+{
+    Q_OBJECT
+public:
+    MpvSurface(std::shared_ptr<MpvHandle> handle, QQuickItem *parent);
+    Renderer *createRenderer() const override;
+
+private:
+    std::shared_ptr<MpvHandle> m_handle;
 };
 
 // Property ids for mpv_observe_property (reply_userdata).

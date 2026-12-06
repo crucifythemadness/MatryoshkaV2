@@ -1,4 +1,5 @@
 #include "appinfo.h"
+#include "applog.h"
 #include "backuparchive.h"
 #include "backuprestorecontroller.h"
 #include "instancechannel.h"
@@ -15,6 +16,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScreen>
 
 namespace {
 const QString kResourceRoot = QStringLiteral(":/qt/qml/MatryoshkaV2/resources/");
@@ -55,6 +57,16 @@ bool embeddedPlayerConfigured()
     return PlayerSettings::fromJson(config.section(QStringLiteral("player"))).kind
            == PlayerSettings::Kind::MpvEmbedded;
 }
+// With the HDMI link through a receiver, a display switched off can take the
+// screen away; the log shows when (0.7.5).
+void logScreenChanges(QGuiApplication &app)
+{
+    qInfo("%s %s started", qPrintable(AppInfo::name()), qPrintable(AppInfo::version()));
+    QObject::connect(&app, &QGuiApplication::screenAdded, &app,
+                     [](QScreen *s) { qInfo("screen: added %s", qPrintable(s->name())); });
+    QObject::connect(&app, &QGuiApplication::screenRemoved, &app,
+                     [](QScreen *s) { qInfo("screen: removed %s", qPrintable(s->name())); });
+}
 } // namespace
 
 int main(int argc, char *argv[])
@@ -92,6 +104,12 @@ int main(int argc, char *argv[])
     else if (!afterRestore && channel.forwardToRunning())
         return 0;
     InstanceChannelForeign::s_singletonInstance = &channel;
+    // Only the instance owning the data folder: another one would replace the
+    // log of the running instance.
+    if (instanceLock.isLocked()) {
+        AppLog::install(Paths::dataDir() + QStringLiteral("/logs"));
+        logScreenChanges(app);
+    }
 
     // The integrated player renders through libmpv's OpenGL API, so the scene
     // graph must use OpenGL. Only then: Direct3D stays the default on Windows

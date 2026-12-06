@@ -33,6 +33,8 @@
 | – | 0.7.2 | **More file formats** (requested 2026-11-30): MKV, MP4/M4V, M2TS/MTS, TS, WebM by default, AVI/MOV optional, chips in Settings › Scan; Blu-ray/DVD folders skipped; passthrough label no longer cut off | **done** |
 | – | 0.7.3 | **Passthrough details** (requested 2026-11-30): player bar shows format name (incl. Atmos / DTS:X), channels and bitrate going to the receiver; audio bitrates in kbps everywhere | **done** |
 | – | 0.7.4 | **Player hang after ~15 min** (reported 2026-12-02): the display stays on while the integrated player plays; render thread never waits inside mpv; mpv log in `logs/` | **done** |
+| – | 0.7.5 | **Display off while idle** (reported 2026-12-04): mpv is released after every movie; while the display is off MatryoshkaV2 waits minimized and comes back with the display; app log `logs/matryoshka.log` | **done** |
+| – | 0.7.6 | **Scan all with the remote** (requested 2026-12-06): in the Library, Tab (Yellow) moves between the list and "Scan all"; OK scans, the arrows keep browsing the details | **done** |
 | – | 1.0.0 | User guide with screenshots, built from the SAD | planned |
 
 ## After 1.0.0 (agreed, not scheduled)
